@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v6.7</title>
+<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v6.8</title>
 <style>
   :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#0b6e99;--warn:#8a5a00;--warnbg:#fff4d6}
   *{box-sizing:border-box}
@@ -41,11 +41,22 @@
   #bigCanvas{width:100%;height:min(62vh,560px);display:block;background:#000;border-radius:8px}
   #bigClose{margin-left:auto}
   code{background:#eef3f6;padding:1px 5px;border-radius:5px}
+#printHeader{display:none}
+@media print{
+  header,main>.card,main>div:first-child,#bigWrap{display:none !important}
+  body{background:#fff}
+  main{padding:0}
+  #printHeader{display:block;margin:0 0 10px;font-size:15px}
+  #notaBox{margin:0 0 10px !important}
+  #grid{break-inside:avoid}
+  canvas{height:170px}
+  @page{margin:10mm}
+}
 </style>
 </head>
 <body>
 <header>
-  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v6.7</small></h1>
+  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v6.8</small></h1>
   <p id="status">Nenhum arquivo aberto ainda. Arraste um exame .FWC ou .WXML para a área abaixo, ou clique nela para selecionar.</p>
 </header>
 <main>
@@ -83,6 +94,7 @@
       <label style="font-size:13px"><input id="invert" type="checkbox"> Inverter sinal</label>
     </div>
   </div>
+  <div id="printHeader"></div>
   <div id="notaBox" class="warn hidden" style="margin:0 0 12px"></div>
   <div id="grid"></div>
 
@@ -832,6 +844,9 @@ function mostrarPaciente(){
   const partes = [pac.nasc ? 'Nascimento: '+pac.nasc : '', sexo].filter(Boolean).join(' · ');
   box.innerHTML = '<strong style="font-size:18px">' + pac.nome.replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</strong>' +
     (partes ? '<br><span style="color:var(--muted)">' + partes + '</span>' : '');
+  $('printHeader').innerHTML = '<strong>Paciente:</strong> ' + pac.nome.replace(/&/g,'&amp;').replace(/</g,'&lt;') +
+    (sexo ? '<br><strong>Sexo:</strong> ' + sexo : '') +
+    (pac.nasc ? '<br><strong>Data de nascimento:</strong> ' + pac.nasc : '');
   box.classList.remove('hidden');
 }
 
