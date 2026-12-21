@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5</title>
+<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.1</title>
 <style>
   :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#0b6e99;--warn:#8a5a00;--warnbg:#fff4d6}
   *{box-sizing:border-box}
@@ -35,7 +35,7 @@
 </head>
 <body>
 <header>
-  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5</small></h1>
+  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.1</small></h1>
   <p>Abre o arquivo <strong>somente no seu computador</strong> — nada é enviado para a internet. Lê o <code>.FWC</code> no formato real conferido contra o <code>.WXML</code> do mesmo exame (12 derivações em sequência, 2.200 amostras por derivação a 300 Hz, por registro) e converte para <code>.WXML</code> no mesmo padrão do WinCardio, com metadados e amostras interpoladas para 4.400 a 600 Hz.</p>
 </header>
 <main>
@@ -51,6 +51,7 @@
       <button class="secondary" id="diagBtn" type="button">Baixar diagnóstico seguro</button>
       <button class="secondary" id="copyDiagBtn" type="button">Copiar diagnóstico</button>
       <button id="convertBtn" type="button" class="hidden">Converter FWC → WXML</button>
+      <a id="downloadLink" class="hidden" href="#" download style="font-weight:700"></a>
     </div>
     <div class="row" style="margin-top:12px">
       <label>Taxa de amostragem
@@ -815,16 +816,23 @@ $('registro').addEventListener('change',()=>{
   if(leads.length) render('');
 });
 $('printBtn').onclick = () => window.print();
+let lastDownloadUrl = null;
 $('convertBtn').onclick = () => {
   if(!registros.length || !fwcMeta) return;
   const xml = buildWXML(registros, fwcMeta);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([xml],{type:'text/xml'}));
-  a.download = currentFileName.replace(/\.fwc$/i,'') + '.WXML';
+  const nome = currentFileName.replace(/\.fwc$/i,'') + '.WXML';
+  if(lastDownloadUrl) URL.revokeObjectURL(lastDownloadUrl);
+  lastDownloadUrl = URL.createObjectURL(new Blob([xml],{type:'application/octet-stream'}));
+  // link visível na página: alguns navegadores/painéis bloqueiam o download
+  // automático, mas o clique direto no link sempre baixa
+  const a = $('downloadLink');
+  a.href = lastDownloadUrl;
+  a.download = nome;
+  a.textContent = '⬇ Baixar ' + nome;
+  a.classList.remove('hidden');
   a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
   $('status').textContent = 'WXML gerado no padrão WinCardio 1.2: ' + registros.length +
-    ' registro(s), 12 derivações, 4.400 amostras cada a 600 Hz, com os metadados lidos do FWC.';
+    ' registro(s), 12 derivações, 4.400 amostras cada a 600 Hz. Se o download não começar sozinho, clique no link "Baixar ' + nome + '" ao lado do botão.';
 };
 $('demoBtn').onclick = demo;
 $('diagBtn').onclick = () => {
