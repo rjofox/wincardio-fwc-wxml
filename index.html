@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.3</title>
+<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.4</title>
 <style>
   :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#0b6e99;--warn:#8a5a00;--warnbg:#fff4d6}
   *{box-sizing:border-box}
@@ -35,7 +35,7 @@
 </head>
 <body>
 <header>
-  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.3</small></h1>
+  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.4</small></h1>
   <p>Abre o arquivo <strong>somente no seu computador</strong> — nada é enviado para a internet. Lê o <code>.FWC</code> no formato real conferido contra o <code>.WXML</code> do mesmo exame (12 derivações em sequência, 2.200 amostras por derivação a 300 Hz, por registro) e converte para <code>.WXML</code> no mesmo padrão do WinCardio, com metadados e amostras interpoladas para 4.400 a 600 Hz.</p>
 </header>
 <main>
@@ -555,10 +555,15 @@ function parseFWC(bytes){
         if(Math.abs(lead.values[i]-lead.values[i-1]) > 200) saltos++;
       }
     }
-    const semTracado = totalSaltos > 0 && saltos/totalSaltos > 0.01;
+    let vmin = Infinity, vmax = -Infinity;
+    for(const lead of reg) for(const v of lead.values){ if(v<vmin)vmin=v; if(v>vmax)vmax=v; }
+    // sem FC válida no cabeçalho (WinCardio mostra FC 0) ou amplitude
+    // praticamente nula também é exame sem registro
+    const semTracado = (totalSaltos > 0 && saltos/totalSaltos > 0.01) || !fc || (vmax-vmin) < 30;
+    diagLines.push('FWC: registro '+(blocks.length+1)+' FC='+(fc||'0')+' amplitude '+(vmax-vmin)+' saltos>200: '+saltos);
     if(semTracado){
       for(const lead of reg) lead.values = lead.values.map(()=>0);
-      diagLines.push('FWC: registro '+(blocks.length+1)+' sem traçado válido ('+saltos+' saltos absurdos) — exibido como linha reta');
+      diagLines.push('FWC: registro '+(blocks.length+1)+' sem traçado válido — exibido como linha reta');
     }
     blocks.push({countPos:pos, end:start+count*2, notaEnd, reg, fc, velocidade, nota, data:'', hora:'', semTracado});
     diagLines.push('FWC: registro '+(blocks.length)+' no byte '+start+', 12 derivações x '+per+' amostras int16 LE');
