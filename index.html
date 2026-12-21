@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.8</title>
+<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.9</title>
 <style>
   :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#0b6e99;--warn:#8a5a00;--warnbg:#fff4d6}
   *{box-sizing:border-box}
@@ -45,10 +45,11 @@
 </head>
 <body>
 <header>
-  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.8</small></h1>
+  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.9</small></h1>
   <p id="status">Nenhum arquivo aberto ainda. Arraste um exame .FWC ou .WXML para a área abaixo, ou clique nela para selecionar.</p>
 </header>
 <main>
+  <div id="notaBox" class="warn hidden" style="margin:0 0 12px"></div>
   <div id="grid"></div>
 
   <div class="card">
@@ -691,6 +692,8 @@ function parseWxmlRegistros(doc){
     }
     if(reg.length >= 6){
       reg.sort((a,b)=>ORDER.indexOf(a.label)-ORDER.indexOf(b.label));
+      const notaEl = r.getElementsByTagName('Nota')[0];
+      reg.nota = notaEl ? (notaEl.textContent||'') : '';
       regs.push(reg);
     }
   }
@@ -789,7 +792,38 @@ async function openFile(file){
   }
   render(note);
 }
+
+function rtfParaTexto(rtf){
+  if(!rtf) return '';
+  let t = String(rtf);
+  if(!t.trim().startsWith('{\\rtf')) return t.trim();
+  t = t.replace(/\{\\\*[^}]*\}/g,'')
+       .replace(/\\par[d]?\b/g,'\n')
+       .replace(/\\'[0-9a-fA-F]{2}/g, m=>String.fromCharCode(parseInt(m.slice(2),16)))
+       .replace(/\\[a-zA-Z]+-?\d* ?/g,'')
+       .replace(/[{}]/g,'')
+       .replace(/\n{3,}/g,'\n\n');
+  return t.trim();
+}
+function mostrarNota(){
+  const idx = +$('registro').value || 0;
+  let nota = '';
+  if(fwcMeta && fwcMeta.registros[idx]) nota = fwcMeta.registros[idx].nota || '';
+  else if(registros[idx] && registros[idx].nota) nota = registros[idx].nota;
+  const texto = rtfParaTexto(nota);
+  const box = $('notaBox');
+  if(texto){
+    box.innerHTML = '<strong>Nota do exame (registro '+(idx+1)+'):</strong> ' +
+      texto.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+    box.classList.remove('hidden');
+  } else {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+  }
+}
+
 function render(note){
+  mostrarNota();
   const meta = $('meta');
   const lines = [fileInfo, ...metaLines];
   if(note) lines.push('', note);
