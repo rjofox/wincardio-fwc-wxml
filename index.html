@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v6.3</title>
+<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v6.4</title>
 <style>
   :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#0b6e99;--warn:#8a5a00;--warnbg:#fff4d6}
   *{box-sizing:border-box}
@@ -22,13 +22,13 @@
   button.secondary{background:#e8eef2;color:var(--ink)}
   .warn{background:var(--warnbg);color:var(--warn);border:1px solid #ecd28a;border-radius:10px;padding:10px 12px;font-size:14px}
   #meta{font-size:13px;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:10px;display:none}
-  #grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  #grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid #e5a3a3;background:#fff7f7}
   @media(max-width:900px){#grid{grid-template-columns:repeat(2,1fr)}}
   @media(max-width:560px){#grid{grid-template-columns:1fr}}
-  .lead{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px}
-  .lead h3{margin:2px 4px 6px;font-size:15px}
+  .lead{background:transparent;border-right:1px solid #e5a3a3;border-bottom:1px solid #e5a3a3;border-radius:0;padding:0;position:relative}
+  .lead h3{margin:0;font-size:11px;position:absolute;top:3px;left:5px;color:#1a3fae;background:rgba(255,255,255,.65);padding:0 3px;z-index:2;font-weight:600}
   .lead small{color:var(--muted);font-weight:400}
-  canvas{width:100%;height:150px;display:block;background:#fff8f8;border-radius:6px}
+  canvas{width:100%;height:230px;display:block;background:#fff7f7;border-radius:0}
   .hidden{display:none}
   .lead{cursor:zoom-in}
   .lead:hover{border-color:var(--accent)}
@@ -45,7 +45,7 @@
 </head>
 <body>
 <header>
-  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v6.3</small></h1>
+  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v6.4</small></h1>
   <p id="status">Nenhum arquivo aberto ainda. Arraste um exame .FWC ou .WXML para a área abaixo, ou clique nela para selecionar.</p>
 </header>
 <main>
@@ -869,7 +869,7 @@ function render(note){
   leads.forEach((l,idx) => {
     const div = document.createElement('div'); div.className='lead';
     div.title = 'Clique para ver esta derivação maior';
-    div.innerHTML = '<h3>'+l.label+' <small>'+l.values.length+' amostras · '+l.source+' · clique para ampliar</small></h3>';
+    div.innerHTML = '<h3>'+l.label+' 10</h3>';
     const cv = document.createElement('canvas'); div.appendChild(cv); grid.appendChild(div);
     div.onclick = () => openBig(idx);
     draw(cv, l.values, mid, span);
@@ -877,18 +877,18 @@ function render(note){
 }
 function draw(cv, vals, mid, span){
   const dpr = window.devicePixelRatio || 1;
-  const w = cv.clientWidth || 380, h = 150;
+  const w = cv.clientWidth || 380, h = cv.clientHeight || 230;
   cv.width = w*dpr; cv.height = h*dpr;
   const ctx = cv.getContext('2d'); ctx.scale(dpr,dpr);
   const fs = +$('fs').value, speed = +$('speed').value, gain = +$('gain').value;
   const dur = vals.length / fs, pxPerSec = w / dur;
   if($('gridOn').checked){
     const minor = pxPerSec * (1/speed), major = minor * 5;
-    ctx.strokeStyle = '#f3c6c6'; ctx.lineWidth = 0.5; ctx.beginPath();
+    ctx.strokeStyle = '#f6caca'; ctx.lineWidth = 0.5; ctx.beginPath();
     for(let x=0;x<=w;x+=minor){ ctx.moveTo(x,0); ctx.lineTo(x,h); }
     for(let y=0;y<=h;y+=minor){ ctx.moveTo(0,y); ctx.lineTo(w,y); }
     ctx.stroke();
-    ctx.strokeStyle = '#e58f8f'; ctx.beginPath();
+    ctx.strokeStyle = '#e88f8f'; ctx.lineWidth = 0.8; ctx.beginPath();
     for(let x=0;x<=w;x+=major){ ctx.moveTo(x,0); ctx.lineTo(x,h); }
     for(let y=0;y<=h;y+=major){ ctx.moveTo(0,y); ctx.lineTo(w,y); }
     ctx.stroke();
@@ -896,14 +896,12 @@ function draw(cv, vals, mid, span){
   const inv = $('invert').checked ? -1 : 1;
   const minorPx = pxPerSec / speed;
   const amp = span > 5 ? minorPx * 0.05 * gain : (h*0.42) / (span/2) * gain;
-  ctx.strokeStyle = '#111'; ctx.lineWidth = 1.3; ctx.beginPath();
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 1.1; ctx.beginPath();
   vals.forEach((v,i)=>{
     const x = i/(vals.length-1)*w, y = h/2 - inv*(v-mid)*amp;
     i ? ctx.lineTo(x,y) : ctx.moveTo(x,y);
   });
   ctx.stroke();
-  ctx.fillStyle = '#5b6b7a'; ctx.font = '11px system-ui';
-  ctx.fillText(dur.toFixed(2)+' s · '+speed+' mm/s', 6, h-6);
 }
 let bigIdx = 0;
 function openBig(idx){
