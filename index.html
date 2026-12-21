@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v6.4</title>
+<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v6.7</title>
 <style>
   :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#0b6e99;--warn:#8a5a00;--warnbg:#fff4d6}
   *{box-sizing:border-box}
   body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
-  header{padding:20px 22px 8px;max-width:1280px;margin:auto}
+  header{padding:12px 18px 6px;max-width:none;margin:0}
   h1{font-size:22px;margin:0 0 6px}
   p{color:var(--muted);line-height:1.45;margin:6px 0}
-  main{max-width:1280px;margin:auto;padding:12px 22px 30px}
+  main{max-width:none;margin:0;padding:8px 18px 24px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
   #drop{border:2px dashed #9db8c6;border-radius:14px;padding:20px;text-align:center;background:#fbfdff;cursor:pointer;flex:1;display:flex;flex-direction:column;justify-content:center}
   #drop.over{border-color:var(--accent);background:#eaf6fb}
@@ -28,7 +28,7 @@
   .lead{background:transparent;border-right:1px solid #e5a3a3;border-bottom:1px solid #e5a3a3;border-radius:0;padding:0;position:relative}
   .lead h3{margin:0;font-size:11px;position:absolute;top:3px;left:5px;color:#1a3fae;background:rgba(255,255,255,.65);padding:0 3px;z-index:2;font-weight:600}
   .lead small{color:var(--muted);font-weight:400}
-  canvas{width:100%;height:230px;display:block;background:#fff7f7;border-radius:0}
+  canvas{width:100%;height:clamp(190px,calc((100vh - 300px)/4),310px);display:block;background:#fff7f7;border-radius:0}
   .hidden{display:none}
   .lead{cursor:zoom-in}
   .lead:hover{border-color:var(--accent)}
@@ -45,7 +45,7 @@
 </head>
 <body>
 <header>
-  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v6.4</small></h1>
+  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v6.7</small></h1>
   <p id="status">Nenhum arquivo aberto ainda. Arraste um exame .FWC ou .WXML para a área abaixo, ou clique nela para selecionar.</p>
 </header>
 <main>
@@ -898,7 +898,7 @@ function draw(cv, vals, mid, span){
   const amp = span > 5 ? minorPx * 0.05 * gain : (h*0.42) / (span/2) * gain;
   ctx.strokeStyle = '#000'; ctx.lineWidth = 1.1; ctx.beginPath();
   vals.forEach((v,i)=>{
-    const x = i/(vals.length-1)*w, y = h/2 - inv*(v-mid)*amp;
+    const x = i/(vals.length-1)*w, y = h*0.45 - inv*(v-mid)*amp;
     i ? ctx.lineTo(x,y) : ctx.moveTo(x,y);
   });
   ctx.stroke();
