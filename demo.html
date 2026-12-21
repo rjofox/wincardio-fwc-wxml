@@ -41,6 +41,17 @@
   #bigCanvas{width:100%;height:min(62vh,560px);display:block;background:#000;border-radius:8px}
   #bigClose{margin-left:auto}
   code{background:#eef3f6;padding:1px 5px;border-radius:5px}
+#printHeader{display:none}
+@media print{
+  header,main>.card,main>div:first-child,main>.warn,#bigWrap{display:none !important}
+  body{background:#fff}
+  main{padding:0}
+  #printHeader{display:block;margin:0 0 10px;font-size:15px}
+  #notaBox{margin:0 0 10px !important}
+  #grid{break-inside:avoid}
+  canvas{height:170px}
+  @page{margin:10mm}
+}
 </style>
 </head>
 <body>
@@ -68,6 +79,7 @@
     </div>
   </div>
   </div>
+  <div id="printHeader"></div>
   <div id="notaBox" class="warn hidden" style="margin:0 0 12px"></div>
   <div id="grid"></div>
 
@@ -998,7 +1010,15 @@ $('registro').addEventListener('change',()=>{
   leads = registros[+$('registro').value] || leads;
   if(leads.length) render('');
 });
-$('printBtn').onclick = () => window.print();
+$('printBtn').onclick = () => {
+  const nome = $('fNome').value.trim(), nasc = $('fNasc').value.trim();
+  const sexo = $('fSexo').value === 'M' ? 'Masculino' : ($('fSexo').value === 'F' ? 'Feminino' : '');
+  const esc = t => t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  $('printHeader').innerHTML = (nome ? '<strong>Paciente:</strong> ' + esc(nome) : '') +
+    (sexo ? '<br><strong>Sexo:</strong> ' + sexo : '') +
+    (nasc ? '<br><strong>Data de nascimento:</strong> ' + esc(nasc) : '');
+  window.print();
+};
 let lastDownloadUrl = null;
 $('convertBtn').onclick = () => {
   if(!registros.length || !fwcMeta) return;
