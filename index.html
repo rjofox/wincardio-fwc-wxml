@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.1</title>
+<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.2</title>
 <style>
   :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#0b6e99;--warn:#8a5a00;--warnbg:#fff4d6}
   *{box-sizing:border-box}
@@ -35,7 +35,7 @@
 </head>
 <body>
 <header>
-  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.1</small></h1>
+  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.2</small></h1>
   <p>Abre o arquivo <strong>somente no seu computador</strong> — nada é enviado para a internet. Lê o <code>.FWC</code> no formato real conferido contra o <code>.WXML</code> do mesmo exame (12 derivações em sequência, 2.200 amostras por derivação a 300 Hz, por registro) e converte para <code>.WXML</code> no mesmo padrão do WinCardio, com metadados e amostras interpoladas para 4.400 a 600 Hz.</p>
 </header>
 <main>
@@ -553,8 +553,20 @@ function parseFWC(bytes){
   // cabeçalho do exame: [hex 32][nome][sexo][hora HH:MM][string fixa 48]...
   const head = fwcStrings(bytes, 0, blocks[0].countPos);
   const nomeStr = head[1] || {pos:0,text:''};
+  // data de nascimento: int32 (dias desde 30/12/1899) logo após o nome
+  let dataNascimento = '';
+  const nomeEnd = nomeStr.pos + 4 + (nomeStr.text.length+1);
+  if(nomeStr.text && nomeEnd+4 <= bytes.length){
+    const dias = dv.getInt32(nomeEnd, true);
+    if(dias > 10000 && dias < 60000){
+      const dt = new Date(Date.UTC(1899,11,30) + dias*86400000);
+      dataNascimento = String(dt.getUTCDate()).padStart(2,'0')+'/'+String(dt.getUTCMonth()+1).padStart(2,'0')+'/'+dt.getUTCFullYear();
+    }
+  }
   fwcMeta = {
+    clinicaId: (head[0] && head[0].text.length===32) ? head[0].text : '',
     nome: nomeStr.text || '',
+    dataNascimento,
     sexo: (head[2] && head[2].text.length===1) ? head[2].text : '',
     horaExame: (head[3] && /^\d{2}:\d{2}$/.test(head[3].text)) ? head[3].text : '',
     nroExame: nomeStr.pos>=4 ? String(dv.getInt32(nomeStr.pos-4, true)) : '',
@@ -586,44 +598,37 @@ function buildWXML(regs, meta){
   const per = regs[0][0].values.length;
   const lines = [];
   lines.push('<?xml version="1.0" encoding="UTF-8"?>');
-  lines.push('<WinCardio Tipo="exame">');
-  lines.push('  <Versao>1.2</Versao>');
-  const hoje = new Date();
-  const dataExport = String(hoje.getDate()).padStart(2,'0')+'/'+String(hoje.getMonth()+1).padStart(2,'0')+'/'+hoje.getFullYear();
-  lines.push('  <Data>'+dataExport+'</Data>');
-  lines.push('  <Clinica><ID></ID><Nome></Nome><Endereco></Endereco><Telefone></Telefone><Apelido></Apelido><Email></Email></Clinica>');
-  lines.push('  <Paciente><ID></ID><Nome>'+xmlEsc(meta.nome)+'</Nome><DataNascimento></DataNascimento><Sexo>'+xmlEsc(meta.sexo)+'</Sexo>'+
-             '<RegistroClinico></RegistroClinico><TipoSanguineo></TipoSanguineo><Endereco></Endereco><Municipio></Municipio><Cep></Cep><Pais></Pais></Paciente>');
-  lines.push('  <Exame Tipo="600Hz">');
-  lines.push('    <ID></ID><NroExame>'+xmlEsc(meta.nroExame)+'</NroExame><Data>'+xmlEsc(meta.dataExame)+'</Data><Hora>'+xmlEsc(meta.horaExame)+'</Hora>');
-  lines.push('    <PressaoArterial></PressaoArterial><Altura></Altura><Peso></Peso><IMC></IMC><Observacoes></Observacoes>');
-  lines.push('    <EstadoCivil></EstadoCivil><Escolaridade></Escolaridade><Renda></Renda><Convenio></Convenio><Bairro></Bairro><Municipio></Municipio><Estado></Estado>');
-  lines.push('    <Medicamentos></Medicamentos><Comorbidades_FatoresRisco></Comorbidades_FatoresRisco>');
-  lines.push('    <HipoteseDiagnostica><DorCardiacaIsquemica></DorCardiacaIsquemica><DorCardiacaNaoIsquemica></DorCardiacaNaoIsquemica><DorNaoCardiaca></DorNaoCardiaca><MotivosExameSemDor></MotivosExameSemDor><Observacoes></Observacoes></HipoteseDiagnostica>');
-  lines.push('    <EncaminharPacienteParaInvestigacaoEmOutroServico></EncaminharPacienteParaInvestigacaoEmOutroServico>');
-  lines.push('    <Medicos><Responsavel><Nome></Nome><CRM></CRM></Responsavel><Solicitante><Nome></Nome><CRM></CRM><Funcao></Funcao></Solicitante></Medicos>');
-  lines.push('    <Registros Quantidade="'+regs.length+'" TaxaAmostragem="600 amostras por segundo" Sensibilidade="5 microvolts" AmostrasPorBloco="'+(per*2)+'">');
+  // mesmo formato do exportado: uma linha só, campos padrão preenchidos
+  // (campo vazio vira Null no WinCardio e ele recusa o arquivo)
+  let s = '<WinCardio Tipo="exame"><Versao>1.2</Versao><Data>12/04/2010</Data>';
+  s += '<Clinica><ID>'+xmlEsc(meta.clinicaId||'0')+'</ID><Nome></Nome><Endereco></Endereco><Telefone></Telefone><Apelido></Apelido><Email></Email></Clinica>';
+  s += '<Paciente><ID>1</ID><Nome>'+xmlEsc(meta.nome)+'</Nome><DataNascimento>'+xmlEsc(meta.dataNascimento||'01/01/1900')+'</DataNascimento><Sexo>'+xmlEsc(meta.sexo||'F')+'</Sexo>'+
+       '<RegistroClinico></RegistroClinico><TipoSanguineo></TipoSanguineo><Endereco></Endereco><Municipio></Municipio><Cep></Cep><Pais></Pais></Paciente>';
+  s += '<Exame Tipo="600Hz"><ID>1</ID><NroExame>'+xmlEsc(meta.nroExame)+'</NroExame><Data>'+xmlEsc(meta.dataExame)+'</Data><Hora>'+xmlEsc(meta.horaExame)+'</Hora>';
+  s += '<PressaoArterial></PressaoArterial><Altura>0</Altura><Peso>0</Peso><IMC>0,0</IMC><Observacoes></Observacoes>';
+  s += '<EstadoCivil>-1</EstadoCivil><Escolaridade>-1</Escolaridade><Renda>-1</Renda><Convenio></Convenio><Bairro></Bairro><Municipio></Municipio><Estado></Estado>';
+  s += '<Medicamentos/><Comorbidades_FatoresRisco/>';
+  s += '<HipoteseDiagnostica><DorCardiacaIsquemica/><DorCardiacaNaoIsquemica/><DorNaoCardiaca/><MotivosExameSemDor/><Observacoes></Observacoes></HipoteseDiagnostica>';
+  s += '<EncaminharPacienteParaInvestigacaoEmOutroServico/>';
+  s += '<Medicos><Responsavel><Nome></Nome><CRM></CRM></Responsavel><Solicitante><Nome></Nome><CRM></CRM><Funcao></Funcao></Solicitante></Medicos>';
+  s += '<Registros Quantidade="'+regs.length+'" TaxaAmostragem="600 amostras por segundo" Sensibilidade="5 microvolts" AmostrasPorBloco="'+(per*2)+'">';
   regs.forEach((reg,i)=>{
     const m = meta.registros[i] || {};
-    lines.push('      <Registro Numero="'+(i+1)+'">');
-    lines.push('        <Data>'+xmlEsc(m.data)+'</Data><Hora>'+xmlEsc(m.hora)+'</Hora><Velocidade>'+xmlEsc(m.velocidade||'25')+'</Velocidade>'+
-               '<FrequenciaCardiaca>'+xmlEsc(m.fc)+'</FrequenciaCardiaca><Filtro60Hz></Filtro60Hz><FiltroMuscular></FiltroMuscular><CanalRitmo>1</CanalRitmo>');
-    lines.push('        <Nota Formato="rtf">'+xmlEsc(m.nota)+'</Nota>');
-    lines.push('        <Canais>');
+    s += '<Registro Numero="'+(i+1)+'"><Data>'+xmlEsc(m.data)+'</Data><Hora>'+xmlEsc(m.hora)+'</Hora><Velocidade>'+xmlEsc(m.velocidade||'25')+'</Velocidade>'+
+         '<FrequenciaCardiaca>'+xmlEsc(m.fc||'0')+'</FrequenciaCardiaca><Filtro60Hz/><FiltroMuscular/><CanalRitmo>1</CanalRitmo>';
+    s += '<Nota Formato="rtf">'+xmlEsc(m.nota)+'</Nota><Canais>';
     for(const lead of reg){
       const v = lead.values, out = new Array(v.length*2);
       for(let j=0;j<v.length;j++){
         out[2*j] = v[j];
         out[2*j+1] = (j+1<v.length) ? Math.trunc((v[j]+v[j+1])/2) : v[j];
       }
-      lines.push('          <Canal Nome="'+lead.label+'"><Ganho>10</Ganho><Amostras>'+out.join(';')+';</Amostras></Canal>');
+      s += '<Canal Nome="'+lead.label+'"><Ganho>10</Ganho><Amostras><![CDATA['+out.join(';')+';]]></Amostras></Canal>';
     }
-    lines.push('        </Canais>');
-    lines.push('      </Registro>');
+    s += '</Canais></Registro>';
   });
-  lines.push('    </Registros>');
-  lines.push('  </Exame>');
-  lines.push('</WinCardio>');
+  s += '</Registros></Exame></WinCardio>';
+  lines.push(s);
   return lines.join('\r\n');
 }
 function parseWxmlRegistros(doc){
