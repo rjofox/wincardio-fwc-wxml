@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.4</title>
+<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.6</title>
 <style>
   :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#0b6e99;--warn:#8a5a00;--warnbg:#fff4d6}
   *{box-sizing:border-box}
@@ -30,12 +30,22 @@
   .lead small{color:var(--muted);font-weight:400}
   canvas{width:100%;height:150px;display:block;background:#fff8f8;border-radius:6px}
   .hidden{display:none}
+  .lead{cursor:zoom-in}
+  .lead:hover{border-color:var(--accent)}
+  #bigWrap{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:50;display:flex;align-items:center;justify-content:center;padding:18px}
+  #bigWrap.hidden{display:none}
+  #bigBox{background:#000;border-radius:14px;width:min(1240px,100%);padding:14px 16px 16px;color:#fff}
+  #bigBar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+  #bigBar strong{font-size:18px}
+  #bigBar select{font-size:15px;padding:5px}
+  #bigCanvas{width:100%;height:min(62vh,560px);display:block;background:#000;border-radius:8px}
+  #bigClose{margin-left:auto}
   code{background:#eef3f6;padding:1px 5px;border-radius:5px}
 </style>
 </head>
 <body>
 <header>
-  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.4</small></h1>
+  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.6</small></h1>
   <p>Abre o arquivo <strong>somente no seu computador</strong> — nada é enviado para a internet. Lê o <code>.FWC</code> no formato real conferido contra o <code>.WXML</code> do mesmo exame (12 derivações em sequência, 2.200 amostras por derivação a 300 Hz, por registro) e converte para <code>.WXML</code> no mesmo padrão do WinCardio, com metadados e amostras interpoladas para 4.400 a 600 Hz.</p>
 </header>
 <main>
@@ -87,6 +97,21 @@
     <p>Clique em <strong>“Baixar diagnóstico seguro”</strong> e envie esse arquivo de texto. Com ele dá para saber se o seu <code>.WXML</code> guarda as amostras em base64, comprimidas, em atributos ou de outro jeito — sem expor dados do paciente. O <code>.FWC</code> binário proprietário pode continuar exigindo o WinCardio ou um par <code>.FWC</code> + <code>.WXML</code> do mesmo exame para mapear o formato.</p>
   </div>
 </main>
+<div id="bigWrap" class="hidden">
+  <div id="bigBox">
+    <div id="bigBar">
+      <strong id="bigTitle">Derivação</strong>
+      <label style="color:#ccc">Derivação
+        <select id="bigSelect"></select>
+      </label>
+      <button id="bigPrev" class="secondary" type="button">◀ anterior</button>
+      <button id="bigNext" class="secondary" type="button">próxima ▶</button>
+      <span id="bigInfo" style="color:#ccc;font-size:13px"></span>
+      <button id="bigClose" type="button">Fechar ✕</button>
+    </div>
+    <canvas id="bigCanvas"></canvas>
+  </div>
+</div>
 <script>
 const $ = id => document.getElementById(id);
 let leads = [], registros = [], fwcMeta = null, currentFileName = '', metaLines = [], fileInfo = '', diagLines = [];
@@ -776,10 +801,12 @@ function render(note){
   all.sort((a,b)=>a-b);
   const lo = all[Math.floor(all.length*0.005)] ?? 0, hi = all[Math.floor(all.length*0.995)] ?? 1;
   const mid = (lo+hi)/2, span = Math.max(hi-lo, 1e-9);
-  leads.forEach(l => {
+  leads.forEach((l,idx) => {
     const div = document.createElement('div'); div.className='lead';
-    div.innerHTML = '<h3>'+l.label+' <small>'+l.values.length+' amostras · '+l.source+'</small></h3>';
+    div.title = 'Clique para ver esta derivação maior';
+    div.innerHTML = '<h3>'+l.label+' <small>'+l.values.length+' amostras · '+l.source+' · clique para ampliar</small></h3>';
     const cv = document.createElement('canvas'); div.appendChild(cv); grid.appendChild(div);
+    div.onclick = () => openBig(idx);
     draw(cv, l.values, mid, span);
   });
 }
@@ -812,6 +839,51 @@ function draw(cv, vals, mid, span){
   ctx.fillStyle = '#5b6b7a'; ctx.font = '11px system-ui';
   ctx.fillText(dur.toFixed(2)+' s · '+speed+' mm/s', 6, h-6);
 }
+let bigIdx = 0;
+function openBig(idx){
+  if(!leads.length) return;
+  bigIdx = idx;
+  const sel = $('bigSelect');
+  sel.innerHTML = leads.map((l,i)=>'<option value="'+i+'">'+l.label+'</option>').join('');
+  sel.value = String(idx);
+  $('bigWrap').classList.remove('hidden');
+  drawBig();
+}
+function drawBig(){
+  const l = leads[bigIdx]; if(!l) return;
+  $('bigTitle').textContent = l.label;
+  $('bigSelect').value = String(bigIdx);
+  const fs = +$('fs').value, speed = +$('speed').value, gain = +$('gain').value;
+  const fc = fwcMeta && fwcMeta.registros[+$('registro').value] ? fwcMeta.registros[+$('registro').value].fc : '';
+  $('bigInfo').textContent = (fc ? 'FC '+fc+' bpm · ' : '') + speed + ' mm/s · ' + (l.values.length/fs).toFixed(2) + ' s';
+  const cv = $('bigCanvas'), dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 1100, h = cv.clientHeight || 480;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr,dpr);
+  ctx.fillStyle = '#000'; ctx.fillRect(0,0,w,h);
+  const sorted = [...l.values].sort((a,b)=>a-b);
+  const lo = sorted[Math.floor(sorted.length*0.005)] ?? 0, hi = sorted[Math.floor(sorted.length*0.995)] ?? 1;
+  const mid = (lo+hi)/2, span = Math.max(hi-lo, 1e-9);
+  const inv = $('invert').checked ? -1 : 1;
+  const amp = (h*0.44) / (span/2) * gain;
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.beginPath();
+  l.values.forEach((v,i)=>{
+    const x = i/(l.values.length-1)*w, y = h/2 - inv*(v-mid)*amp;
+    i ? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+  });
+  ctx.stroke();
+}
+$('bigSelect').addEventListener('change',()=>{ bigIdx = +$('bigSelect').value; drawBig(); });
+$('bigPrev').onclick = () => { bigIdx = (bigIdx + leads.length - 1) % leads.length; drawBig(); };
+$('bigNext').onclick = () => { bigIdx = (bigIdx + 1) % leads.length; drawBig(); };
+$('bigClose').onclick = () => $('bigWrap').classList.add('hidden');
+$('bigWrap').addEventListener('click',ev=>{ if(ev.target === $('bigWrap')) $('bigWrap').classList.add('hidden'); });
+document.addEventListener('keydown',ev=>{
+  if($('bigWrap').classList.contains('hidden')) return;
+  if(ev.key === 'Escape') $('bigWrap').classList.add('hidden');
+  if(ev.key === 'ArrowRight') $('bigNext').click();
+  if(ev.key === 'ArrowLeft') $('bigPrev').click();
+});
 function demo(){
   diagLines = []; metaLines = []; registros = []; $('regWrap').classList.add('hidden');
   fileInfo = 'ECG sintético de teste';
