@@ -1,0 +1,1036 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demonstração — envio de exame WinCardio com preenchimento automático</title>
+<style>
+  :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#0b6e99;--warn:#8a5a00;--warnbg:#fff4d6}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header{padding:20px 22px 8px;max-width:1280px;margin:auto}
+  h1{font-size:22px;margin:0 0 6px}
+  p{color:var(--muted);line-height:1.45;margin:6px 0}
+  main{max-width:1280px;margin:auto;padding:12px 22px 30px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+  #drop{border:2px dashed #9db8c6;border-radius:14px;padding:28px;text-align:center;background:#fbfdff;cursor:pointer;flex:1;display:flex;flex-direction:column;justify-content:center}
+  #drop.over{border-color:var(--accent);background:#eaf6fb}
+  .row{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+  label{font-size:14px;color:var(--muted)}
+  select,input[type=range]{vertical-align:middle}
+  button{background:var(--accent);color:#fff;border:0;border-radius:9px;padding:9px 14px;cursor:pointer;font-weight:600}
+  button.secondary{background:#e8eef2;color:var(--ink)}
+  .warn{background:var(--warnbg);color:var(--warn);border:1px solid #ecd28a;border-radius:10px;padding:10px 12px;font-size:14px}
+  #meta{font-size:13px;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:10px;display:none}
+  #grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media(max-width:900px){#grid{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){#grid{grid-template-columns:1fr}}
+  .lead{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px}
+  .lead h3{margin:2px 4px 6px;font-size:15px}
+  .lead small{color:var(--muted);font-weight:400}
+  canvas{width:100%;height:150px;display:block;background:#fff8f8;border-radius:6px}
+  .hidden{display:none}
+  .lead{cursor:zoom-in}
+  .lead:hover{border-color:var(--accent)}
+  #bigWrap{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:50;display:flex;align-items:center;justify-content:center;padding:18px}
+  #bigWrap.hidden{display:none}
+  #bigBox{background:#000;border-radius:14px;width:min(1240px,100%);padding:14px 16px 16px;color:#fff}
+  #bigBar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+  #bigBar strong{font-size:18px}
+  #bigBar select{font-size:15px;padding:5px}
+  #bigCanvas{width:100%;height:min(62vh,560px);display:block;background:#000;border-radius:8px}
+  #bigClose{margin-left:auto}
+  code{background:#eef3f6;padding:1px 5px;border-radius:5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Demonstração — envio de exame com preenchimento automático</h1>
+  <p id="status">Nenhum arquivo aberto ainda. Arraste um exame .FWC ou .WXML para a área abaixo, ou clique nela para selecionar.</p>
+</header>
+<main>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:stretch">
+  <div class="card" id="formCard" style="flex:3 1 520px;margin:0">
+    <h2 style="font-size:16px;margin-top:0">Dados do Exame <small style="color:var(--muted)">(simulação da tela da plataforma)</small></h2>
+    <div class="row">
+      <label>Nome do paciente<br><input id="fNome" type="text" size="42" placeholder="preenchido ao adicionar o exame"></label>
+      <label>Data de nascimento<br><input id="fNasc" type="text" size="14" placeholder="dd/mm/aaaa"></label>
+      <label>Sexo<br><select id="fSexo"><option value="">—</option><option value="M">Masculino</option><option value="F">Feminino</option></select></label>
+    </div>
+    <p id="fAviso" style="margin:10px 0 0"></p>
+    <p style="margin:6px 0 0">Ao anexar o exame ao lado, nome, nascimento e sexo são lidos do próprio arquivo e a prévia do traçado aparece em seguida — sem digitar nada.</p>
+  </div>
+  <div class="card" style="flex:1 1 240px;margin:0;display:flex">
+    <div id="drop" tabindex="0">
+      <strong>Anexar exame<br>Arraste o .FWC ou .WXML aqui</strong><br>
+      <span style="color:var(--muted)">ou clique para selecionar</span>
+      <input id="file" type="file" accept=".wxml,.xml,.fwc,.txt,.zip" class="hidden">
+    </div>
+  </div>
+  </div>
+  <div id="notaBox" class="warn hidden" style="margin:0 0 12px"></div>
+  <div id="grid"></div>
+
+  <div class="card">
+    <div class="row">
+      <button class="secondary" id="demoBtn" type="button">Testar desenho (ECG sintético)</button>
+      <button class="secondary" id="diagBtn" type="button">Baixar diagnóstico seguro</button>
+      <button class="secondary" id="copyDiagBtn" type="button">Copiar diagnóstico</button>
+      <button id="convertBtn" type="button" class="hidden">Converter FWC → WXML</button>
+      <a id="downloadLink" class="hidden" href="#" download style="font-weight:700"></a>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label>Taxa de amostragem
+        <select id="fs">
+          <option value="600" selected>600 Hz (WXML)</option>
+          <option value="300">300 Hz (FWC)</option>
+          <option value="500">500 Hz</option>
+          <option value="250">250 Hz</option>
+          <option value="1000">1000 Hz</option>
+        </select>
+      </label>
+      <label>Velocidade
+        <select id="speed"><option value="25" selected>25 mm/s</option><option value="50">50 mm/s</option></select>
+      </label>
+      <label id="regWrap" class="hidden">Registro
+        <select id="registro"></select>
+      </label>
+      <label>Ganho <input id="gain" type="range" min="0.25" max="4" step="0.25" value="1"> <span id="gainVal">1×</span></label>
+      <label><input id="gridOn" type="checkbox" checked> Grade</label>
+      <label><input id="invert" type="checkbox"> Inverter sinal</label>
+      <label><input id="hideId" type="checkbox" checked> Ocultar identificação nos metadados</label>
+      <button class="secondary" id="printBtn" type="button">Imprimir / PDF</button>
+    </div>
+  </div>
+
+  <div class="warn"><strong>Atenção:</strong> visualização para conferência técnica. A escala de amplitude é calibrada em 10 mm/mV (sensibilidade de 5 µV do arquivo); não substitui o WinCardio nem serve, sozinha, para laudo. O diagnóstico seguro <strong>não</strong> contém nome, valores do traçado nem textos do exame — só estrutura (tags, tamanhos e contagens).</div>
+
+  <div class="card"><h2 style="font-size:16px;margin-top:0">Informações do arquivo</h2><div id="meta"></div></div>
+
+  <div class="card">
+    <h2 style="font-size:16px;margin-top:0">Se não desenhar</h2>
+    <p>Clique em <strong>“Baixar diagnóstico seguro”</strong> e envie esse arquivo de texto. Com ele dá para saber se o seu <code>.WXML</code> guarda as amostras em base64, comprimidas, em atributos ou de outro jeito — sem expor dados do paciente. O <code>.FWC</code> binário proprietário pode continuar exigindo o WinCardio ou um par <code>.FWC</code> + <code>.WXML</code> do mesmo exame para mapear o formato.</p>
+  </div>
+</main>
+<div id="bigWrap" class="hidden">
+  <div id="bigBox">
+    <div id="bigBar">
+      <strong id="bigTitle">Derivação</strong>
+      <label style="color:#ccc">Derivação
+        <select id="bigSelect"></select>
+      </label>
+      <button id="bigPrev" class="secondary" type="button">◀ anterior</button>
+      <button id="bigNext" class="secondary" type="button">próxima ▶</button>
+      <span id="bigInfo" style="color:#ccc;font-size:13px"></span>
+      <button id="bigClose" type="button">Fechar ✕</button>
+    </div>
+    <canvas id="bigCanvas"></canvas>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let leads = [], registros = [], fwcMeta = null, currentFileName = '', metaLines = [], fileInfo = '', diagLines = [];
+
+const ORDER = ['DI','DII','DIII','aVR','aVL','aVF','V1','V2','V3','V4','V5','V6'];
+function normLabel(s){
+  if(!s) return '';
+  let t = String(s).toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const map = {I:'DI',D1:'DI',DI:'DI',II:'DII',D2:'DII',DII:'DII',III:'DIII',D3:'DIII',DIII:'DIII',
+               AVR:'aVR',AVL:'aVL',AVF:'aVF',V1:'V1',V2:'V2',V3:'V3',V4:'V4',V5:'V5',V6:'V6'};
+  for(const k of ['DIII','DII','DI','AVR','AVL','AVF','V1','V2','V3','V4','V5','V6']){
+    if(t === k || t.endsWith(k) || t.includes('DERIVACAO'+k) || t.includes('CANAL'+k)) return map[k];
+  }
+  return map[t] || '';
+}
+function parseNumbers(text){
+  if(!text || text.length < 20) return [];
+  text = text.replace(/\0/g,' ');
+  let toks;
+  const commas = (text.match(/,/g)||[]).length;
+  const semis  = (text.match(/;/g)||[]).length;
+  const spaces = (text.match(/\s/g)||[]).length;
+  if(commas > 50 && semis === 0 && spaces < commas * 0.2){
+    // vírgula é o separador (não decimal): 12,15,9,20,...
+    toks = text.split(',').map(s=>s.trim()).filter(s=>/^-?\d+(?:\.\d+)?$/.test(s));
+    if(toks.length < 50) return [];
+    return toks.map(Number).filter(Number.isFinite);
+  }
+  toks = text.match(/-?\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?/g);
+  if(!toks || toks.length < 50) return [];
+  const cleaned = text.replace(/-?\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?/g,'').replace(/[\s;,\|\/:\[\](){}<>="']/g,'');
+  if(cleaned.length > text.length * 0.25) return [];
+  return toks.map(x => parseFloat(x.replace(',','.'))).filter(Number.isFinite);
+}
+function labelOf(el){
+  const attrs = ['nome','name','derivacao','canal','lead','id','descricao','tipo'];
+  for(const a of attrs){ const v = el.getAttribute && el.getAttribute(a); const n = normLabel(v); if(n) return n; }
+  let n = normLabel(el.tagName); if(n) return n;
+  if(el.attributes) for(const at of el.attributes){ n = normLabel(at.value); if(n) return n; }
+  return '';
+}
+// --- binário embutido (base64 / hex) ---
+function bytesFromBase64(s){
+  try{
+    const bin = atob(s.replace(/\s/g,''));
+    const b = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) b[i] = bin.charCodeAt(i);
+    return b;
+  }catch(e){ return null; }
+}
+function bytesFromHex(s){
+  const h = s.replace(/[^0-9a-fA-F]/g,'');
+  if(h.length < 200 || h.length % 2) return null;
+  const b = new Uint8Array(h.length/2);
+  for(let i=0;i<b.length;i++) b[i] = parseInt(h.substr(i*2,2),16);
+  return b;
+}
+function scoreSignal(vals){
+  if(vals.length < 200) return -1;
+  let mean=0; for(const v of vals) mean+=v; mean/=vals.length;
+  let varr=0, diff=0;
+  for(let i=0;i<vals.length;i++){ varr+=(vals[i]-mean)**2; if(i) diff+=Math.abs(vals[i]-vals[i-1]); }
+  const sd = Math.sqrt(varr/vals.length);
+  if(!isFinite(sd) || sd === 0) return -1;
+  const meanDiff = diff/(vals.length-1);
+  // ECG: varia, mas de forma relativamente suave entre amostras vizinhas
+  return sd / (meanDiff + 1e-9);
+}
+function candidatesFromBytes(bytes, source, label){
+  const out = [];
+  if(!bytes || bytes.length < 400) return out;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const tries = [];
+  const mk = (name, size, fn) => {
+    const n = Math.floor(bytes.length/size), vals = new Array(n);
+    for(let i=0;i<n;i++){ try{ vals[i]=fn(i*size); }catch(e){ vals[i]=NaN; } }
+    if(vals.every(Number.isFinite)) tries.push({name, vals, score:scoreSignal(vals)});
+  };
+  mk('int16-LE',2,o=>dv.getInt16(o,true));
+  mk('int16-BE',2,o=>dv.getInt16(o,false));
+  mk('int32-LE',4,o=>dv.getInt32(o,true));
+  mk('float32-LE',4,o=>dv.getFloat32(o,true));
+  mk('float64-LE',8,o=>dv.getFloat64(o,true));
+  mk('uint8',1,o=>dv.getUint8(o));
+  tries.sort((a,b)=>b.score-a.score);
+  const best = tries[0];
+  if(best && best.score > 3){
+    out.push({label:label||'', values:best.vals, source:source+' '+best.name});
+    diagLines.push('binário embutido aceito: '+source+' '+best.name+' amostras='+best.vals.length+' score='+best.score.toFixed(1));
+  } else if(best){
+    diagLines.push('binário embutido rejeitado (score baixo): '+source+' melhor='+best.name+' score='+best.score.toFixed(2));
+  }
+  return out;
+}
+function collectFromXml(doc){
+  const cands = [];
+  for(const el of doc.getElementsByTagName('*')){
+    // texto direto + CDATA
+    let direct = '';
+    for(const node of el.childNodes) if(node.nodeType === 3 || node.nodeType === 4) direct += node.nodeValue + ' ';
+    let nums = parseNumbers(direct);
+    if(nums.length >= 50) cands.push({label:labelOf(el), values:nums, source:el.tagName});
+    // folha com texto longo: base64 ou hex
+    const txt = (el.children.length === 0) ? (el.textContent||'').trim() : '';
+    if(txt.length >= 400 && nums.length < 50){
+      if(/^[A-Za-z0-9+/=\s]+$/.test(txt) && txt.length % 4 < 3){
+        const b = bytesFromBase64(txt);
+        if(b) cands.push(...candidatesFromBytes(b, el.tagName+' base64', labelOf(el)));
+      } else if(/^[0-9a-fA-F\s]+$/.test(txt)){
+        const b = bytesFromHex(txt);
+        if(b) cands.push(...candidatesFromBytes(b, el.tagName+' hex', labelOf(el)));
+      }
+    }
+    // atributos com muitos números / base64
+    if(el.attributes) for(const at of el.attributes){
+      nums = parseNumbers(at.value);
+      if(nums.length >= 50) cands.push({label:labelOf(el), values:nums, source:el.tagName+'@'+at.name});
+      else if(at.value.length >= 400 && /^[A-Za-z0-9+/=\s]+$/.test(at.value)){
+        const b = bytesFromBase64(at.value);
+        if(b) cands.push(...candidatesFromBytes(b, el.tagName+'@'+at.name+' base64', labelOf(el)));
+      }
+    }
+    // muitos filhos: valor no texto ou num atributo comum (ex.: <Ponto valor="123"/>)
+    const kids = [...el.children];
+    if(kids.length >= 50){
+      const vals = kids.map(k => parseFloat((k.textContent||'').trim().replace(',','.')));
+      if(vals.every(Number.isFinite)) cands.push({label:labelOf(el), values:vals, source:el.tagName+' ('+kids.length+' itens)'});
+      const attrNames = new Set();
+      kids.slice(0,20).forEach(k=>{ if(k.attributes) for(const at of k.attributes) attrNames.add(at.name); });
+      for(const name of attrNames){
+        const av = kids.map(k => parseFloat(String(k.getAttribute(name)||'').replace(',','.')));
+        if(av.every(Number.isFinite) && new Set(av).size > 10)
+          cands.push({label:labelOf(el), values:av, source:el.tagName+'/'+kids[0].tagName+'@'+name});
+      }
+    }
+  }
+  return cands;
+}
+function collectMeta(doc){
+  const lines = [], seen = new Set(), hide = $('hideId').checked;
+  for(const el of doc.getElementsByTagName('*')){
+    if(el.children.length) continue;
+    const v = (el.textContent||'').trim();
+    if(!v || v.length > 120 || parseNumbers(v).length >= 10) continue;
+    let val = v;
+    if(hide && /nome|paciente|cpf|rg|nascimento|mae|endereco|telefone|email/i.test(el.tagName)) val = '••• oculto •••';
+    const line = el.tagName + ': ' + val;
+    if(!seen.has(line)){ seen.add(line); lines.push(line); }
+    if(lines.length >= 80) break;
+  }
+  return lines;
+}
+function buildDiag(doc, bytes, encoding, xmlOk, cands){
+  diagLines.push('arquivo: extensão=' + (fileInfo.split('.').pop()||'').split(' ')[0] + ' tamanho_bytes=' + bytes.length);
+  diagLines.push('primeiros_bytes_hex: ' + [...bytes.slice(0,32)].map(b=>b.toString(16).padStart(2,'0')).join(' '));
+  diagLines.push('codificação_detectada: ' + encoding);
+  diagLines.push('xml_valido: ' + xmlOk);
+  if(doc && xmlOk){
+    const tagCount = {}, attrCount = {}, longest = {};
+    for(const el of doc.getElementsByTagName('*')){
+      tagCount[el.tagName] = (tagCount[el.tagName]||0)+1;
+      if(el.attributes) for(const at of el.attributes){
+        attrCount[at.name] = (attrCount[at.name]||0)+1;
+        longest[el.tagName+'@'+at.name] = Math.max(longest[el.tagName+'@'+at.name]||0, at.value.length);
+      }
+      if(el.children.length === 0){
+        const len = (el.textContent||'').trim().length;
+        longest[el.tagName] = Math.max(longest[el.tagName]||0, len);
+      }
+    }
+    diagLines.push('tags: ' + Object.entries(tagCount).sort((a,b)=>b[1]-a[1]).slice(0,60).map(([k,v])=>k+'×'+v).join(', '));
+    diagLines.push('atributos: ' + Object.entries(attrCount).sort((a,b)=>b[1]-a[1]).slice(0,40).map(([k,v])=>k+'×'+v).join(', '));
+    diagLines.push('maiores_textos (tag: caracteres): ' + Object.entries(longest).sort((a,b)=>b[1]-a[1]).slice(0,30).map(([k,v])=>k+':'+v).join(', '));
+  }
+  diagLines.push('candidatos_a_derivacao: ' + cands.length);
+  cands.slice(0,30).forEach((c,i)=>diagLines.push('  candidato '+i+': rotulo='+(c.label||'(nenhum)')+' amostras='+c.values.length+' origem='+c.source));
+  diagLines.push('derivacoes_desenhadas: ' + leads.length + (leads.length ? ' ('+leads.map(l=>l.label).join(',')+')' : ''));
+}
+function deinterleave(cands){
+  // uma única série longa pode ser 12 (ou 8) canais entrelaçados ou em blocos
+  if(cands.length >= 6) return cands;
+  for(const c of cands){
+    if(c.values.length >= 6000){
+      const got = tryLayoutsFromValues(c.values, c.source);
+      if(got && got.length >= 8) return got;
+    }
+  }
+  const out = [...cands];
+  for(const c of cands){
+    for(const ch of [12,8]){
+      if(c.values.length >= ch*500 && c.values.length % ch === 0){
+        const per = c.values.length/ch, parts = [];
+        for(let k=0;k<ch;k++){
+          const vals = new Array(per);
+          for(let i=0;i<per;i++) vals[i] = c.values[i*ch+k];
+          parts.push({label:'', values:vals, source:c.source+' entrelaçado/'+ch});
+        }
+        diagLines.push('série única de '+c.values.length+' amostras separada em '+ch+' canais entrelaçados');
+        return parts;
+      }
+    }
+  }
+  return out;
+}
+// --- separação de canais em série longa / binário .FWC ---
+function layoutChannels(vals, ch, offset, per, mode){
+  const parts = [];
+  for(let k=0;k<ch;k++){
+    const v = new Array(per);
+    for(let i=0;i<per;i++) v[i] = (mode==='inter') ? vals[offset + i*ch + k] : vals[offset + k*per + i];
+    parts.push(v);
+  }
+  return parts;
+}
+function layoutScore(vals, ch, offset, per, mode){
+  // suavidade mediana dos canais: diferenças entre amostras vizinhas (blocos),
+  // para distinguir entrelaçado de blocos e o deslocamento certo
+  const scores = [];
+  const at = (k,i) => (mode==='inter') ? vals[offset + i*ch + k] : vals[offset + k*per + i];
+  for(let k=0;k<ch;k++){
+    let diff=0, n=0, mean=0, m2=0, cnt=0, maxJump=0;
+    for(let i=0;i<per;i+=7){ // desvio-padrão amostrado no canal inteiro
+      const v = at(k,i);
+      if(!Number.isFinite(v)) return -1;
+      cnt++; const d=v-mean; mean+=d/cnt; m2+=d*(v-mean);
+    }
+    for(let i=1;i<per;i+=3){ // diferenças entre vizinhos, espalhadas pelo canal inteiro
+      const ad = Math.abs(at(k,i)-at(k,i-1));
+      diff+=ad; n++; if(ad>maxJump) maxJump=ad;
+    }
+    const sd = Math.sqrt(m2/Math.max(cnt-1,1));
+    if(sd===0 || n===0) return -1;
+    // penaliza saltos enormes (cabeçalho/rodapé misturado no sinal)
+    scores.push( (sd/(diff/n+1e-9)) / (1 + Math.max(0, maxJump/sd - 3)/4) );
+  }
+  scores.sort((a,b)=>a-b);
+  return scores[Math.floor(scores.length/2)];
+}
+function rotateByLimbRelations(parts){
+  // Se os canais vierem rotacionados, as relações de Einthoven denunciam:
+  // DII = DI + DIII; aVR = -(DI+DII)/2; aVL = DI - DII/2; aVF = DII - DI/2
+  if(parts.length !== 12) return parts;
+  const errFor = r => {
+    const get = label => parts[(ORDER.indexOf(label)-r+12)%12];
+    const I=get('DI'), II=get('DII'), III=get('DIII'), aVR=get('aVR'), aVL=get('aVL'), aVF=get('aVF');
+    let err=0, scale=0, n=0;
+    for(let i=0;i<I.length;i+=7){
+      err += Math.abs(II[i]-(I[i]+III[i])) + Math.abs(aVR[i]+(I[i]+II[i])/2) +
+             Math.abs(aVL[i]-(I[i]-II[i]/2)) + Math.abs(aVF[i]-(II[i]-I[i]/2));
+      scale += Math.abs(I[i])+Math.abs(II[i])+Math.abs(III[i]); n++;
+    }
+    return err/Math.max(scale,1e-9);
+  };
+  let bestR=0, bestErr=errFor(0);
+  for(let r=1;r<12;r++){ const e=errFor(r); if(e<bestErr){ bestErr=e; bestR=r; } }
+  if(bestR!==0 && bestErr < 0.35 && bestErr < errFor(0)*0.6){
+    diagLines.push('rotação de canais corrigida pelas relações das derivações de membro: '+bestR);
+    return ORDER.map(label => parts[(ORDER.indexOf(label)-bestR+12)%12]);
+  }
+  return parts;
+}
+function tryLayoutsFromValues(vals, source){
+  if(!vals || vals.length < 6000) return null;
+  let best = null;
+  const roundPers = [1500,2000,2500,3000,3600,4000,4400,4800,5000,6000,7200,7500,10000,12000,15000,18000,20000,30000,36000];
+  const commonOffsets = [0,16,32,64,128,256,512,1024,2048,4096,8192];
+  for(const ch of [12,8]){
+    const tries = new Map(); // "offset|per" -> true
+    const add = (offset,per)=>{
+      const unused = vals.length-(offset+ch*per);
+      if(offset>=0 && offset<=20000 && per>=800 && offset+ch*per<=vals.length &&
+         unused>=0 && unused<=Math.max(3000, vals.length*0.2))
+        tries.set(offset+'|'+per, [offset,per]);
+    };
+    add(vals.length % ch, Math.floor(vals.length/ch));
+    add(0, Math.floor(vals.length/ch));
+    for(const per of roundPers) add(vals.length - ch*per, per);
+    for(const off of commonOffsets) add(off, Math.floor((vals.length-off)/ch));
+    // cabeçalho qualquer + amostras "redondas" também com rodapé pequeno
+    for(const per of roundPers) for(const foot of [0,16,64,256,1024]) add(vals.length - ch*per - foot, per);
+    for(const [offset,per] of tries.values()){
+      for(const mode of ['inter','seq']){
+        const score = layoutScore(vals, ch, offset, per, mode);
+        // bônus leve para 12 canais, nº de amostras redondo e cobrir o arquivo todo
+        const coverage = (ch*per)/vals.length;
+        const bonus = (ch===12?1.15:1) * (roundPers.includes(per)?1.1:1) * Math.pow(coverage,4);
+        if(score>0 && (!best || score*bonus > best.score*best.bonus))
+          best = {ch, offset, per, mode, score, bonus};
+      }
+    }
+  }
+  if(!best || best.score < 2.5){
+    diagLines.push('layout binário: nenhum arranjo convincente em '+source+(best?(' (melhor score '+best.score.toFixed(2)+')'):''));
+    return null;
+  }
+  diagLines.push('layout binário escolhido: '+source+' canais='+best.ch+' modo='+(best.mode==='inter'?'entrelaçado':'blocos')+
+                 ' amostras_por_canal='+best.per+' deslocamento='+best.offset+' score='+best.score.toFixed(1));
+  let parts = layoutChannels(vals, best.ch, best.offset, best.per, best.mode);
+  if(best.ch === 12) parts = rotateByLimbRelations(parts);
+  const labels = best.ch===12 ? ORDER : ['DI','DII','V1','V2','V3','V4','V5','V6'];
+  return parts.map((v,i)=>({label:labels[i], values:v,
+    source:source+' '+(best.mode==='inter'?'entrelaçado':'blocos')+'/'+best.ch+' (conferir ordem)'}));
+}
+function binaryLayoutCandidates(bytes){
+  if(!bytes || bytes.length < 12000) return null;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const types = [
+    ['int16-LE',2,o=>dv.getInt16(o,true)],
+    ['int16-BE',2,o=>dv.getInt16(o,false)],
+    ['int32-LE',4,o=>dv.getInt32(o,true)],
+    ['float32-LE',4,o=>dv.getFloat32(o,true)],
+  ];
+  let best = null;
+  for(const [name,size,fn] of types){
+    const n = Math.floor(bytes.length/size), vals = new Array(n);
+    let bad = 0;
+    for(let i=0;i<n;i++){ vals[i]=fn(i*size); if(!Number.isFinite(vals[i])) bad++; }
+    if(bad > n*0.01) continue;
+    const got = tryLayoutsFromValues(vals, 'FWC '+name);
+    if(got && got.length >= 8) return got; // tipo mais simples primeiro (int16 antes de int32/float)
+    if(got && (!best || got.length > best.length)) best = got;
+  }
+  return best;
+}
+function dedupeAndPick(cands){
+  cands = deinterleave(cands);
+  const seen = new Map();
+  for(const c of cands){
+    // chave com amostras espalhadas (o início/fim em linha de base é igual em várias derivações)
+    const v = c.values, pos = [0,0.08,0.2,0.35,0.5,0.65,0.8,0.92,0.999];
+    let sum = 0; for(let i=0;i<v.length;i+=13) sum += v[i];
+    const key = v.length + '|' + pos.map(p=>Math.round(v[Math.floor(p*(v.length-1))]*1000)).join(',') + '|' + Math.round(sum*10);
+    if(!seen.has(key) || (!seen.get(key).label && c.label)) seen.set(key, c);
+  }
+  let arr = [...seen.values()];
+  const freq = {};
+  arr.forEach(c => freq[c.values.length] = (freq[c.values.length]||0)+1);
+  const bestLen = Object.keys(freq).sort((a,b)=>freq[b]-freq[a] || b-a)[0];
+  const same = arr.filter(c => String(c.values.length) === String(bestLen));
+  if(same.length >= 6) arr = same;
+  arr.forEach((c,i)=>c._i=i);
+  arr.sort((a,b)=>{
+    const ia = ORDER.indexOf(a.label), ib = ORDER.indexOf(b.label);
+    if(ia>=0 && ib>=0) return ia-ib;
+    if(ia>=0) return -1; if(ib>=0) return 1;
+    return a._i-b._i;
+  });
+  arr = arr.slice(0,12);
+  const by = {}; arr.forEach(c=>{ if(c.label) by[c.label]=c.values; });
+  if(by.DI && by.DII && by.DI.length === by.DII.length){
+    const I=by.DI, II=by.DII, n=I.length;
+    const mk = f => Array.from({length:n},(_,i)=>f(I[i],II[i]));
+    const derived = {DIII:mk((a,b)=>b-a), aVR:mk((a,b)=>-(a+b)/2), aVL:mk((a,b)=>a-b/2), aVF:mk((a,b)=>b-a/2)};
+    for(const k of Object.keys(derived)) if(!by[k]) arr.push({label:k, values:derived[k], source:'calculada de DI/DII'});
+    arr.sort((a,b)=>ORDER.indexOf(a.label)-ORDER.indexOf(b.label));
+  }
+  arr.forEach((c,i)=>{ if(!c.label) c.label = ORDER[i] || ('Canal '+(i+1)); });
+  return arr;
+}
+function decodeBytes(bytes){
+  if(bytes[0]===0xFF && bytes[1]===0xFE) return {text:new TextDecoder('utf-16le').decode(bytes), enc:'UTF-16LE (BOM)'};
+  if(bytes[0]===0xFE && bytes[1]===0xFF) return {text:new TextDecoder('utf-16be').decode(bytes), enc:'UTF-16BE (BOM)'};
+  if(bytes[0]===0xEF && bytes[1]===0xBB && bytes[2]===0xBF) return {text:new TextDecoder('utf-8').decode(bytes), enc:'UTF-8 (BOM)'};
+  // heurística UTF-16 sem BOM: muitos zeros alternados
+  let zeroOdd=0, zeroEven=0, n=Math.min(bytes.length,4000);
+  for(let i=0;i<n;i++){ if(bytes[i]===0){ if(i%2) zeroOdd++; else zeroEven++; } }
+  if(zeroOdd > n*0.25) return {text:new TextDecoder('utf-16le').decode(bytes), enc:'UTF-16LE (detectado)'};
+  if(zeroEven > n*0.25) return {text:new TextDecoder('utf-16be').decode(bytes), enc:'UTF-16BE (detectado)'};
+  let t = new TextDecoder('utf-8').decode(bytes);
+  if((t.match(/�/g)||[]).length > 20) return {text:new TextDecoder('iso-8859-1').decode(bytes), enc:'ISO-8859-1/Windows-1252'};
+  return {text:t, enc:'UTF-8/ASCII'};
+}
+async function maybeDecompress(bytes){
+  // gzip
+  if(bytes[0]===0x1F && bytes[1]===0x8B && window.DecompressionStream){
+    try{
+      const ds = new DecompressionStream('gzip');
+      const buf = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).arrayBuffer();
+      diagLines.push('arquivo gzip descomprimido: '+buf.byteLength+' bytes');
+      return new Uint8Array(buf);
+    }catch(e){ diagLines.push('falha ao descomprimir gzip'); }
+  }
+  // zip simples (primeiro arquivo, stored ou deflate)
+  if(bytes[0]===0x50 && bytes[1]===0x4B && window.DecompressionStream){
+    try{
+      const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const method = dv.getUint16(8,true), compSize = dv.getUint32(18,true);
+      const nameLen = dv.getUint16(26,true), extraLen = dv.getUint16(28,true);
+      const start = 30+nameLen+extraLen, comp = bytes.slice(start, start+compSize);
+      if(method === 0){ diagLines.push('zip (stored) extraído'); return comp; }
+      if(method === 8){
+        const ds = new DecompressionStream('deflate-raw');
+        const buf = await new Response(new Blob([comp]).stream().pipeThrough(ds)).arrayBuffer();
+        diagLines.push('zip (deflate) extraído: '+buf.byteLength+' bytes');
+        return new Uint8Array(buf);
+      }
+    }catch(e){ diagLines.push('falha ao extrair zip'); }
+  }
+  return bytes;
+}
+// --- formato real conferido FWC x WXML do mesmo exame ---
+// Cada registro do .FWC: cabeçalho variável, um int32 LE com o total de
+// amostras (26400 = 12 x 2200) e em seguida as amostras int16 LE,
+// derivação por derivação (DI, DII, DIII, aVR, aVL, aVF, V1..V6), 300 Hz.
+// O .WXML exportado traz os mesmos valores interpolados para 4400 a 600 Hz.
+function fwcStrings(bytes, from, to){
+  // strings do FWC: int32 LE com (comprimento+1), texto latin-1, byte 0 final
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const out = [];
+  for(let pos=from; pos+4<=to; pos++){
+    const n = dv.getInt32(pos, true);
+    if(n < 2 || n > 2000 || pos+4+n > bytes.length || bytes[pos+4+n-1] !== 0) continue;
+    const raw = bytes.slice(pos+4, pos+4+n-1);
+    if(!raw.every(c => (c>=9 && c<=126) || c>=160)) continue;
+    out.push({pos, text:new TextDecoder('iso-8859-1').decode(raw)});
+    pos += 4+n-1;
+  }
+  return out;
+}
+function parseFWC(bytes){
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const blocks = [];
+  for(let pos=0; pos+4<=bytes.length; pos++){
+    const count = dv.getInt32(pos, true);
+    if(count < 6000 || count > 240000 || count % 12 !== 0) continue;
+    const per = count/12, start = pos+4;
+    if(per < 500 || per > 20000 || start + count*2 > bytes.length) continue;
+    if(blocks.length && start < blocks[blocks.length-1].end) continue;
+    // plausibilidade: quase tudo dentro de +-2000 e sem saltos absurdos
+    let bad = 0, prev = null;
+    for(let i=0;i<count;i+=3){
+      const v = dv.getInt16(start + i*2, true);
+      if(Math.abs(v) > 2000) bad++;
+      if(prev !== null && Math.abs(v-prev) > 1500) bad++;
+      prev = v;
+    }
+    if(bad > 2) continue;
+    const reg = ORDER.map((label,k)=>({
+      label, source:'FWC',
+      values: Array.from({length:per},(_,i)=>dv.getInt16(start + (k*per+i)*2, true))
+    }));
+    // metadados do registro: FC e velocidade ficam antes da string fixa de
+    // 48 caracteres que precede o bloco; a Nota (RTF) vem logo após os dados
+    const headerFrom = blocks.length ? blocks[blocks.length-1].notaEnd : 0;
+    const strs = fwcStrings(bytes, headerFrom, pos);
+    const fixa = strs.filter(s=>s.text.length===48).pop();
+    let fc = '', velocidade = '';
+    if(fixa && fixa.pos >= 12){
+      const f = dv.getInt16(fixa.pos-12, true), v = dv.getInt16(fixa.pos-4, true);
+      if(f>=20 && f<=300) fc = String(f);
+      if(v>=5 && v<=100) velocidade = String(v);
+    }
+    let nota = '', notaEnd = start+count*2;
+    const nn = (notaEnd+4<=bytes.length) ? dv.getInt32(notaEnd, true) : 0;
+    if(nn>=2 && nn<=5000 && notaEnd+4+nn<=bytes.length && bytes[notaEnd+4+nn-1]===0){
+      nota = new TextDecoder('iso-8859-1').decode(bytes.slice(notaEnd+4, notaEnd+4+nn-1)).replace(/\r/g,'');
+      notaEnd = notaEnd+4+nn;
+    }
+    // exame sem registro: o bloco existe, mas o conteúdo não é traçado de ECG
+    // (picos aleatórios). ECG real a 300 Hz quase nunca salta >200 entre
+    // amostras vizinhas; se saltar muito, trata como sem traçado (linha reta)
+    let saltos = 0, totalSaltos = 0;
+    for(const lead of reg){
+      for(let i=1;i<lead.values.length;i++){
+        totalSaltos++;
+        if(Math.abs(lead.values[i]-lead.values[i-1]) > 200) saltos++;
+      }
+    }
+    let vmin = Infinity, vmax = -Infinity;
+    for(const lead of reg) for(const v of lead.values){ if(v<vmin)vmin=v; if(v>vmax)vmax=v; }
+    // sem FC válida no cabeçalho (WinCardio mostra FC 0) ou amplitude
+    // praticamente nula também é exame sem registro
+    const semTracado = (totalSaltos > 0 && saltos/totalSaltos > 0.01) || (vmax-vmin) < 30;
+    diagLines.push('FWC: registro '+(blocks.length+1)+' FC='+(fc||'0')+' amplitude '+(vmax-vmin)+' saltos>200: '+saltos);
+    if(semTracado){
+      for(const lead of reg) lead.values = lead.values.map(()=>0);
+      diagLines.push('FWC: registro '+(blocks.length+1)+' sem traçado válido — exibido como linha reta');
+    }
+    blocks.push({countPos:pos, end:start+count*2, notaEnd, reg, fc, velocidade, nota, data:'', hora:'', semTracado});
+    diagLines.push('FWC: registro '+(blocks.length)+' no byte '+start+', 12 derivações x '+per+' amostras int16 LE');
+    pos = start + count*2 - 1;
+  }
+  if(!blocks.length){ fwcMeta = null; return []; }
+  // cabeçalho do exame: [hex 32][nome][sexo][hora HH:MM][string fixa 48]...
+  const head = fwcStrings(bytes, 0, blocks[0].countPos);
+  const nomeStr = head[1] || {pos:0,text:''};
+  // data de nascimento: int32 (dias desde 30/12/1899) logo após o nome
+  let dataNascimento = '';
+  const nomeEnd = nomeStr.pos + 4 + (nomeStr.text.length+1);
+  if(nomeStr.text && nomeEnd+4 <= bytes.length){
+    const dias = dv.getInt32(nomeEnd, true);
+    if(dias > 10000 && dias < 60000){
+      const dt = new Date(Date.UTC(1899,11,30) + dias*86400000);
+      dataNascimento = String(dt.getUTCDate()).padStart(2,'0')+'/'+String(dt.getUTCMonth()+1).padStart(2,'0')+'/'+dt.getUTCFullYear();
+    }
+  }
+  fwcMeta = {
+    clinicaId: (head[0] && head[0].text.length===32) ? head[0].text : '',
+    nome: nomeStr.text || '',
+    dataNascimento,
+    sexo: (head[2] && head[2].text.length===1) ? head[2].text : '',
+    horaExame: (head[3] && /^\d{2}:\d{2}$/.test(head[3].text)) ? head[3].text : '',
+    nroExame: nomeStr.pos>=4 ? String(dv.getInt32(nomeStr.pos-4, true)) : '',
+    dataExame: '',
+    registros: blocks.map(b=>({fc:b.fc, velocidade:b.velocidade, nota:b.nota, data:'', hora:'', semTracado:!!b.semTracado}))
+  };
+  // rodapé: por registro, TDateTime (data) + string HH:MM:SS (hora)
+  let p = blocks[blocks.length-1].notaEnd, ri = 0;
+  while(p+8<=bytes.length && ri<blocks.length){
+    const d = dv.getFloat64(p, true);
+    if(d>30000 && d<60000){
+      const dt = new Date(Date.UTC(1899,11,30) + Math.floor(d)*86400000);
+      const data = String(dt.getUTCDate()).padStart(2,'0')+'/'+String(dt.getUTCMonth()+1).padStart(2,'0')+'/'+dt.getUTCFullYear();
+      const hs = fwcStrings(bytes, p+8, Math.min(p+40, bytes.length)).find(s=>/^\d{2}:\d{2}:\d{2}$/.test(s.text));
+      fwcMeta.registros[ri].data = data;
+      fwcMeta.registros[ri].hora = hs ? hs.text : '';
+      if(!fwcMeta.dataExame) fwcMeta.dataExame = data;
+      ri++; p += 8 + (hs ? 4+hs.text.length+1 : 0);
+    } else p++;
+  }
+  return blocks.map(b=>b.reg);
+}
+function xmlEsc(s){
+  return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function buildWXML(regs, meta){
+  // mesmo padrão do WXML exportado pelo WinCardio v6 (versão 1.2):
+  // amostras interpoladas 2200 -> 4400, ímpar = trunc(média dos vizinhos)
+  const per = regs[0][0].values.length;
+  const lines = [];
+  lines.push('<?xml version="1.0" encoding="UTF-8"?>');
+  // mesmo formato do exportado: uma linha só, campos padrão preenchidos
+  // (campo vazio vira Null no WinCardio e ele recusa o arquivo)
+  let s = '<WinCardio Tipo="exame"><Versao>1.2</Versao><Data>12/04/2010</Data>';
+  s += '<Clinica><ID>'+xmlEsc(meta.clinicaId||'0')+'</ID><Nome></Nome><Endereco></Endereco><Telefone></Telefone><Apelido></Apelido><Email></Email></Clinica>';
+  s += '<Paciente><ID>1</ID><Nome>'+xmlEsc(meta.nome)+'</Nome><DataNascimento>'+xmlEsc(meta.dataNascimento||'01/01/1900')+'</DataNascimento><Sexo>'+xmlEsc(meta.sexo||'F')+'</Sexo>'+
+       '<RegistroClinico></RegistroClinico><TipoSanguineo></TipoSanguineo><Endereco></Endereco><Municipio></Municipio><Cep></Cep><Pais></Pais></Paciente>';
+  s += '<Exame Tipo="600Hz"><ID>1</ID><NroExame>'+xmlEsc(meta.nroExame)+'</NroExame><Data>'+xmlEsc(meta.dataExame)+'</Data><Hora>'+xmlEsc(meta.horaExame)+'</Hora>';
+  s += '<PressaoArterial></PressaoArterial><Altura>0</Altura><Peso>0</Peso><IMC>0,0</IMC><Observacoes></Observacoes>';
+  s += '<EstadoCivil>-1</EstadoCivil><Escolaridade>-1</Escolaridade><Renda>-1</Renda><Convenio></Convenio><Bairro></Bairro><Municipio></Municipio><Estado></Estado>';
+  s += '<Medicamentos/><Comorbidades_FatoresRisco/>';
+  s += '<HipoteseDiagnostica><DorCardiacaIsquemica/><DorCardiacaNaoIsquemica/><DorNaoCardiaca/><MotivosExameSemDor/><Observacoes></Observacoes></HipoteseDiagnostica>';
+  s += '<EncaminharPacienteParaInvestigacaoEmOutroServico/>';
+  s += '<Medicos><Responsavel><Nome></Nome><CRM></CRM></Responsavel><Solicitante><Nome></Nome><CRM></CRM><Funcao></Funcao></Solicitante></Medicos>';
+  s += '<Registros Quantidade="'+regs.length+'" TaxaAmostragem="600 amostras por segundo" Sensibilidade="5 microvolts" AmostrasPorBloco="'+(per*2)+'">';
+  regs.forEach((reg,i)=>{
+    const m = meta.registros[i] || {};
+    s += '<Registro Numero="'+(i+1)+'"><Data>'+xmlEsc(m.data)+'</Data><Hora>'+xmlEsc(m.hora)+'</Hora><Velocidade>'+xmlEsc(m.velocidade||'25')+'</Velocidade>'+
+         '<FrequenciaCardiaca>'+xmlEsc(m.fc||'0')+'</FrequenciaCardiaca><Filtro60Hz/><FiltroMuscular/><CanalRitmo>1</CanalRitmo>';
+    s += '<Nota Formato="rtf">'+xmlEsc(m.nota)+'</Nota><Canais>';
+    for(const lead of reg){
+      const v = lead.values, out = new Array(v.length*2);
+      for(let j=0;j<v.length;j++){
+        out[2*j] = v[j];
+        out[2*j+1] = (j+1<v.length) ? Math.trunc((v[j]+v[j+1])/2) : v[j];
+      }
+      s += '<Canal Nome="'+lead.label+'"><Ganho>10</Ganho><Amostras><![CDATA['+out.join(';')+';]]></Amostras></Canal>';
+    }
+    s += '</Canais></Registro>';
+  });
+  s += '</Registros></Exame></WinCardio>';
+  lines.push(s);
+  return lines.join('\r\n');
+}
+function parseWxmlRegistros(doc){
+  const regs = [];
+  for(const r of doc.getElementsByTagName('Registro')){
+    const canais = r.getElementsByTagName('Canal');
+    if(!canais.length) continue;
+    const reg = [];
+    for(const c of canais){
+      const nome = normLabel(c.getAttribute('Nome')||'');
+      const am = c.getElementsByTagName('Amostras')[0];
+      if(!nome || !am) continue;
+      const values = parseNumbers(am.textContent||'');
+      if(values.length >= 100) reg.push({label:nome, values, source:'WXML'});
+    }
+    if(reg.length >= 6){
+      reg.sort((a,b)=>ORDER.indexOf(a.label)-ORDER.indexOf(b.label));
+      const notaEl = r.getElementsByTagName('Nota')[0];
+      reg.nota = notaEl ? (notaEl.textContent||'') : '';
+      regs.push(reg);
+    }
+  }
+  if(regs.length) diagLines.push('WXML: '+regs.length+' registro(s), '+regs[0].length+' derivações x '+regs[0][0].values.length+' amostras');
+  return regs;
+}
+function setRegistros(regs){
+  registros = regs;
+  const sel = $('registro');
+  sel.innerHTML = '';
+  regs.forEach((_,i)=>{
+    const o = document.createElement('option');
+    o.value = i; o.textContent = 'Registro '+(i+1)+' de '+regs.length;
+    sel.appendChild(o);
+  });
+  $('regWrap').classList.toggle('hidden', regs.length < 2);
+  sel.value = String(regs.length-1); // WinCardio abre no último registro
+  leads = regs[regs.length-1] || [];
+}
+async function openFile(file){
+  leads = []; registros = []; fwcMeta = null; currentFileName = file.name;
+  $('convertBtn').classList.add('hidden');
+  metaLines = []; diagLines = ['diagnóstico WinCardio v5 — sem dados do paciente, sem valores do traçado'];
+  let bytes = new Uint8Array(await file.arrayBuffer());
+  fileInfo = file.name + ' — ' + (file.size/1024).toFixed(1) + ' KB';
+  bytes = await maybeDecompress(bytes);
+  if(/\.fwc$/i.test(file.name)){
+    const regs = parseFWC(bytes);
+    if(regs.length){
+      setRegistros(regs);
+      window.__paciente = fwcMeta ? {nome:fwcMeta.nome||'', nasc:fwcMeta.dataNascimento||'', sexo:fwcMeta.sexo||''} : null;
+      preencherFormulario();
+      $('convertBtn').classList.remove('hidden');
+      $('fs').value = '300';
+      const semTracado = fwcMeta ? fwcMeta.registros.filter(r=>r.semTracado).length : 0;
+      $('status').textContent = fileInfo + ' — FWC lido: ' + regs.length + ' registro(s), 12 derivações, ' +
+        leads[0].values.length + ' amostras cada a 300 Hz.' +
+        (semTracado ? ' Atenção: ' + semTracado + ' registro(s) sem traçado válido (exame sem registro) — exibido como linha reta, igual ao WinCardio.' : '');
+      render('');
+      return;
+    }
+    diagLines.push('FWC: nenhum bloco de amostras no formato conhecido');
+  }
+  const {text, enc} = decodeBytes(bytes);
+  const xmlStart = text.indexOf('<');
+  let cands = [], doc = null, xmlOk = false;
+  if(xmlStart >= 0 && xmlStart < 5000){
+    doc = new DOMParser().parseFromString(text.slice(xmlStart), 'text/xml');
+    xmlOk = !doc.getElementsByTagName('parsererror').length;
+    if(xmlOk){
+      metaLines = collectMeta(doc);
+      const m = text.match(/(?:frequencia|amostragem|sample|taxa)[^0-9]{0,30}(250|300|500|600|1000)/i);
+      if(m) $('fs').value = m[1];
+      const regs = parseWxmlRegistros(doc);
+      if(regs.length){
+        const pac = doc.getElementsByTagName('Paciente')[0];
+        const txt = t => { const e = pac ? pac.getElementsByTagName(t)[0] : null; return e ? (e.textContent||'').trim() : ''; };
+        window.__paciente = {nome:txt('Nome'), nasc:txt('DataNascimento'), sexo:txt('Sexo')};
+        preencherFormulario();
+        setRegistros(regs);
+        buildDiag(doc, bytes, enc, xmlOk, []);
+        $('status').textContent = fileInfo + ' — WXML lido: ' + regs.length + ' registro(s), ' +
+          leads.length + ' derivações, ' + leads[0].values.length + ' amostras cada.';
+        render('');
+        return;
+      }
+      cands = collectFromXml(doc);
+    } else {
+      // XML quebrado: tenta mesmo assim como HTML (mais tolerante)
+      const hdoc = new DOMParser().parseFromString(text.slice(xmlStart), 'text/html');
+      cands = collectFromXml(hdoc);
+      diagLines.push('XML inválido; leitura tolerante tipo HTML encontrou '+cands.length+' candidato(s)');
+    }
+  }
+  if(!cands.length){
+    for(const ch of text.split(/<[^>]+>/)){
+      const nums = parseNumbers(ch);
+      if(nums.length>=50) cands.push({label:'',values:nums,source:'texto'});
+    }
+  }
+  if(!cands.length){
+    // último recurso: o arquivo inteiro como binário de amostras
+    cands = candidatesFromBytes(bytes, 'arquivo inteiro', '');
+    if(cands.length) diagLines.push('AVISO: traçado vindo de leitura binária direta — conferir com o WinCardio');
+  }
+  leads = dedupeAndPick(cands);
+  if(leads.length < 6){
+    // .FWC binário: tenta separar os canais direto dos bytes
+    const bin = binaryLayoutCandidates(bytes);
+    if(bin && bin.length > leads.length){
+      leads = dedupeAndPick(bin);
+      diagLines.push('AVISO: derivações separadas por leitura binária direta do FWC — conferir ordem e traçado com o WinCardio');
+    }
+  }
+  buildDiag(doc, bytes, enc, xmlOk, cands);
+  let note = '';
+  if(!leads.length){
+    note = 'Não encontrei séries de amostras legíveis neste arquivo.\nClique em "Baixar diagnóstico seguro" e envie o arquivo gerado — ele não contém dados do paciente.';
+    $('status').textContent = fileInfo + ' — não desenhou. Gere o diagnóstico seguro e envie.';
+  } else {
+    $('status').textContent = fileInfo + ' — ' + leads.length + ' derivação(ões) desenhada(s), ' + leads[0].values.length + ' amostras cada.';
+  }
+  render(note);
+}
+
+function rtfParaTexto(rtf){
+  if(!rtf) return '';
+  let t = String(rtf);
+  if(!t.trim().startsWith('{\\rtf')) return t.trim();
+  t = t.replace(/\{\\fonttbl(?:[^{}]|\{[^{}]*\})*\}/g,'')
+       .replace(/\{\\colortbl[^}]*\}/g,'')
+       .replace(/\{\\\*[^}]*\}/g,'')
+       .replace(/\\par[d]?\b/g,'\n')
+       .replace(/\\'[0-9a-fA-F]{2}/g, m=>String.fromCharCode(parseInt(m.slice(2),16)))
+       .replace(/\\[a-zA-Z]+-?\d* ?/g,'')
+       .replace(/[{}]/g,'')
+       .replace(/\n{3,}/g,'\n\n');
+  return t.trim();
+}
+function mostrarNota(){
+  const idx = +$('registro').value || 0;
+  let nota = '';
+  if(fwcMeta && fwcMeta.registros[idx]) nota = fwcMeta.registros[idx].nota || '';
+  else if(registros[idx] && registros[idx].nota) nota = registros[idx].nota;
+  const texto = rtfParaTexto(nota);
+  const box = $('notaBox');
+  if(texto){
+    box.innerHTML = '<strong>Nota do exame (registro '+(idx+1)+'):</strong> ' +
+      texto.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+    box.classList.remove('hidden');
+  } else {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+  }
+}
+
+function render(note){
+  mostrarNota();
+  const meta = $('meta');
+  const lines = [fileInfo, ...metaLines];
+  if(note) lines.push('', note);
+  if(diagLines.length) lines.push('', '— diagnóstico (resumo) —', ...diagLines.slice(1,14));
+  meta.textContent = lines.join('\n');
+  meta.style.display = 'block';
+  const grid = $('grid'); grid.innerHTML = '';
+  let all = [];
+  leads.forEach(l => { for(let i=0;i<l.values.length;i+=7) all.push(l.values[i]); });
+  all.sort((a,b)=>a-b);
+  const lo = all[Math.floor(all.length*0.005)] ?? 0, hi = all[Math.floor(all.length*0.995)] ?? 1;
+  const mid = (lo+hi)/2, span = Math.max(hi-lo, 1e-9);
+  leads.forEach((l,idx) => {
+    const div = document.createElement('div'); div.className='lead';
+    div.title = 'Clique para ver esta derivação maior';
+    div.innerHTML = '<h3>'+l.label+' <small>'+l.values.length+' amostras · '+l.source+' · clique para ampliar</small></h3>';
+    const cv = document.createElement('canvas'); div.appendChild(cv); grid.appendChild(div);
+    div.onclick = () => openBig(idx);
+    draw(cv, l.values, mid, span);
+  });
+}
+function draw(cv, vals, mid, span){
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 380, h = 150;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr,dpr);
+  const fs = +$('fs').value, speed = +$('speed').value, gain = +$('gain').value;
+  const dur = vals.length / fs, pxPerSec = w / dur;
+  if($('gridOn').checked){
+    const minor = pxPerSec * (1/speed), major = minor * 5;
+    ctx.strokeStyle = '#f3c6c6'; ctx.lineWidth = 0.5; ctx.beginPath();
+    for(let x=0;x<=w;x+=minor){ ctx.moveTo(x,0); ctx.lineTo(x,h); }
+    for(let y=0;y<=h;y+=minor){ ctx.moveTo(0,y); ctx.lineTo(w,y); }
+    ctx.stroke();
+    ctx.strokeStyle = '#e58f8f'; ctx.beginPath();
+    for(let x=0;x<=w;x+=major){ ctx.moveTo(x,0); ctx.lineTo(x,h); }
+    for(let y=0;y<=h;y+=major){ ctx.moveTo(0,y); ctx.lineTo(w,y); }
+    ctx.stroke();
+  }
+  const inv = $('invert').checked ? -1 : 1;
+  const minorPx = pxPerSec / speed;
+  const amp = span > 5 ? minorPx * 0.05 * gain : (h*0.42) / (span/2) * gain;
+  ctx.strokeStyle = '#111'; ctx.lineWidth = 1.3; ctx.beginPath();
+  vals.forEach((v,i)=>{
+    const x = i/(vals.length-1)*w, y = h/2 - inv*(v-mid)*amp;
+    i ? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+  });
+  ctx.stroke();
+  ctx.fillStyle = '#5b6b7a'; ctx.font = '11px system-ui';
+  ctx.fillText(dur.toFixed(2)+' s · '+speed+' mm/s', 6, h-6);
+}
+let bigIdx = 0;
+function openBig(idx){
+  if(!leads.length) return;
+  bigIdx = idx;
+  const sel = $('bigSelect');
+  sel.innerHTML = leads.map((l,i)=>'<option value="'+i+'">'+l.label+'</option>').join('');
+  sel.value = String(idx);
+  $('bigWrap').classList.remove('hidden');
+  drawBig();
+}
+function drawBig(){
+  const l = leads[bigIdx]; if(!l) return;
+  $('bigTitle').textContent = l.label;
+  $('bigSelect').value = String(bigIdx);
+  const fs = +$('fs').value, speed = +$('speed').value, gain = +$('gain').value;
+  const fc = fwcMeta && fwcMeta.registros[+$('registro').value] ? fwcMeta.registros[+$('registro').value].fc : '';
+  $('bigInfo').textContent = (fc ? 'FC '+fc+' bpm · ' : '') + speed + ' mm/s · ' + (l.values.length/fs).toFixed(2) + ' s';
+  const cv = $('bigCanvas'), dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 1100, h = cv.clientHeight || 480;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr,dpr);
+  ctx.fillStyle = '#000'; ctx.fillRect(0,0,w,h);
+  const sorted = [...l.values].sort((a,b)=>a-b);
+  const lo = sorted[Math.floor(sorted.length*0.005)] ?? 0, hi = sorted[Math.floor(sorted.length*0.995)] ?? 1;
+  const mid = (lo+hi)/2, span = Math.max(hi-lo, 1e-9);
+  const inv = $('invert').checked ? -1 : 1;
+  const minorPx = (w / (l.values.length/fs)) / speed;
+  const amp = span > 5 ? minorPx * 0.05 * gain : (h*0.44) / (span/2) * gain;
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.beginPath();
+  l.values.forEach((v,i)=>{
+    const x = i/(l.values.length-1)*w, y = h/2 - inv*(v-mid)*amp;
+    i ? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+  });
+  ctx.stroke();
+}
+$('bigSelect').addEventListener('change',()=>{ bigIdx = +$('bigSelect').value; drawBig(); });
+$('bigPrev').onclick = () => { bigIdx = (bigIdx + leads.length - 1) % leads.length; drawBig(); };
+$('bigNext').onclick = () => { bigIdx = (bigIdx + 1) % leads.length; drawBig(); };
+$('bigClose').onclick = () => $('bigWrap').classList.add('hidden');
+$('bigWrap').addEventListener('click',ev=>{ if(ev.target === $('bigWrap')) $('bigWrap').classList.add('hidden'); });
+document.addEventListener('keydown',ev=>{
+  if($('bigWrap').classList.contains('hidden')) return;
+  if(ev.key === 'Escape') $('bigWrap').classList.add('hidden');
+  if(ev.key === 'ArrowRight') $('bigNext').click();
+  if(ev.key === 'ArrowLeft') $('bigPrev').click();
+});
+
+function preencherFormulario(){
+  const pac = window.__paciente; if(!pac) return;
+  $('fNome').value = pac.nome || '';
+  $('fNasc').value = pac.nasc || '';
+  $('fSexo').value = (pac.sexo||'').toUpperCase().startsWith('M') ? 'M' : ((pac.sexo||'').toUpperCase().startsWith('F') ? 'F' : '');
+  conferirFormulario(true);
+}
+function normTxt(t){ return (t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/\s+/g,' '); }
+function conferirFormulario(preenchido){
+  const pac = window.__paciente, av = $('fAviso');
+  if(!pac){ av.textContent=''; return; }
+  const difs = [];
+  if(normTxt($('fNome').value) !== normTxt(pac.nome)) difs.push('nome');
+  if(($('fNasc').value||'').trim() !== (pac.nasc||'').trim()) difs.push('data de nascimento');
+  const sexoArq = (pac.sexo||'').toUpperCase().startsWith('M') ? 'M' : 'F';
+  if($('fSexo').value && $('fSexo').value !== sexoArq) difs.push('sexo');
+  if(difs.length){
+    av.innerHTML = '<strong style="color:#b00020">⚠ Atenção: ' + difs.join(', ') + ' não bate com o arquivo do exame.</strong> Confira se o exame anexado é deste paciente antes de salvar.';
+  } else {
+    av.innerHTML = '<strong style="color:#137333">✓ Dados conferem com o arquivo do exame.</strong>' + (preenchido ? ' Preenchidos automaticamente, sem digitar.' : '');
+  }
+}
+['fNome','fNasc','fSexo'].forEach(id=>$(id).addEventListener('input',()=>conferirFormulario(false)));
+
+function demo(){
+  diagLines = []; metaLines = []; registros = []; $('regWrap').classList.add('hidden');
+  fileInfo = 'ECG sintético de teste';
+  leads = ORDER.map((label,k)=>({
+    label, source:'sintético',
+    values: Array.from({length:4400},(_,i)=>{
+      const t=i/600, beat=t%0.85;
+      const qrs = Math.exp(-((beat-0.30)**2)/0.00008)*1.0 - Math.exp(-((beat-0.27)**2)/0.00005)*0.15 - Math.exp(-((beat-0.33)**2)/0.00005)*0.25;
+      const p = Math.exp(-((beat-0.14)**2)/0.0012)*0.14, tw = Math.exp(-((beat-0.55)**2)/0.004)*0.28;
+      return (qrs+p+tw)*(0.55+0.07*k) + Math.sin(t*2+k)*0.02;
+    })
+  }));
+  $('status').textContent = 'Desenho de teste OK — o navegador desenha. Agora arraste o arquivo .WXML real.';
+  render('');
+}
+const drop = $('drop'), input = $('file');
+drop.onclick = () => input.click();
+input.onchange = () => input.files[0] && openFile(input.files[0]);
+['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',ev=>{ const f=ev.dataTransfer.files[0]; if(f) openFile(f); });
+['fs','speed','gain','gridOn','invert'].forEach(id=>$(id).addEventListener('input',()=>{
+  $('gainVal').textContent = $('gain').value+'×';
+  if(leads.length) render('');
+}));
+$('hideId').addEventListener('change',()=>{ if(fileInfo) $('status').textContent += ' (reabra o arquivo para atualizar os metadados)'; });
+$('registro').addEventListener('change',()=>{
+  leads = registros[+$('registro').value] || leads;
+  if(leads.length) render('');
+});
+$('printBtn').onclick = () => window.print();
+let lastDownloadUrl = null;
+$('convertBtn').onclick = () => {
+  if(!registros.length || !fwcMeta) return;
+  const xml = buildWXML(registros, fwcMeta);
+  const nome = currentFileName.replace(/\.fwc$/i,'') + '.WXML';
+  if(lastDownloadUrl) URL.revokeObjectURL(lastDownloadUrl);
+  lastDownloadUrl = URL.createObjectURL(new Blob([xml],{type:'application/octet-stream'}));
+  // link visível na página: alguns navegadores/painéis bloqueiam o download
+  // automático, mas o clique direto no link sempre baixa
+  const a = $('downloadLink');
+  a.href = lastDownloadUrl;
+  a.download = nome;
+  a.textContent = '⬇ Baixar ' + nome;
+  a.classList.remove('hidden');
+  a.click();
+  $('status').textContent = 'WXML gerado no padrão WinCardio 1.2: ' + registros.length +
+    ' registro(s), 12 derivações, 4.400 amostras cada a 600 Hz. Se o download não começar sozinho, clique no link "Baixar ' + nome + '" ao lado do botão.';
+};
+$('demoBtn').onclick = demo;
+$('diagBtn').onclick = () => {
+  const txt = diagLines.length ? diagLines.join('\n') : 'Nenhum arquivo aberto ainda. Abra o .WXML/.FWC primeiro.';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([txt],{type:'text/plain'}));
+  a.download = 'diagnostico-wincardio.txt'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+};
+$('copyDiagBtn').onclick = async () => {
+  const txt = diagLines.length ? diagLines.join('\n') : 'Nenhum arquivo aberto ainda.';
+  try{ await navigator.clipboard.writeText(txt); $('status').textContent = 'Diagnóstico copiado — pode colar na conversa.'; }
+  catch(e){ $('status').textContent = 'Não consegui copiar; use "Baixar diagnóstico seguro".'; }
+};
+window.addEventListener('resize',()=>{ if(leads.length) render(''); });
+</script>
+</body>
+</html>
