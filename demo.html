@@ -43,7 +43,7 @@
   code{background:#eef3f6;padding:1px 5px;border-radius:5px}
 #printHeader{display:none}
 @media print{
-  header,main>.card,main>div:first-child,main>.warn,#bigWrap{display:none !important}
+  header,main>.card,main>div:first-child,main>.warn:not(#notaBox),#bigWrap{display:none !important}
   body{background:#fff}
   main{padding:0}
   #printHeader{display:block;margin:0 0 10px;font-size:15px}
