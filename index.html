@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.9</title>
+<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v6.0</title>
 <style>
   :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#0b6e99;--warn:#8a5a00;--warnbg:#fff4d6}
   *{box-sizing:border-box}
@@ -45,10 +45,11 @@
 </head>
 <body>
 <header>
-  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.9</small></h1>
+  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v6.0</small></h1>
   <p id="status">Nenhum arquivo aberto ainda. Arraste um exame .FWC ou .WXML para a área abaixo, ou clique nela para selecionar.</p>
 </header>
 <main>
+  <div id="pacienteBox" class="card hidden" style="margin:0 0 12px;padding:12px 16px"></div>
   <div id="notaBox" class="warn hidden" style="margin:0 0 12px"></div>
   <div id="grid"></div>
 
@@ -724,6 +725,8 @@ async function openFile(file){
     const regs = parseFWC(bytes);
     if(regs.length){
       setRegistros(regs);
+      window.__paciente = fwcMeta ? {nome:fwcMeta.nome||'', nasc:fwcMeta.dataNascimento||'', sexo:fwcMeta.sexo||''} : null;
+      mostrarPaciente();
       $('convertBtn').classList.remove('hidden');
       $('fs').value = '300';
       const semTracado = fwcMeta ? fwcMeta.registros.filter(r=>r.semTracado).length : 0;
@@ -747,6 +750,10 @@ async function openFile(file){
       if(m) $('fs').value = m[1];
       const regs = parseWxmlRegistros(doc);
       if(regs.length){
+        const pac = doc.getElementsByTagName('Paciente')[0];
+        const txt = t => { const e = pac ? pac.getElementsByTagName(t)[0] : null; return e ? (e.textContent||'').trim() : ''; };
+        window.__paciente = {nome:txt('Nome'), nasc:txt('DataNascimento'), sexo:txt('Sexo')};
+        mostrarPaciente();
         setRegistros(regs);
         buildDiag(doc, bytes, enc, xmlOk, []);
         $('status').textContent = fileInfo + ' — WXML lido: ' + regs.length + ' registro(s), ' +
@@ -805,6 +812,17 @@ function rtfParaTexto(rtf){
        .replace(/\n{3,}/g,'\n\n');
   return t.trim();
 }
+
+function mostrarPaciente(){
+  const pac = window.__paciente, box = $('pacienteBox');
+  if(!pac || !pac.nome){ box.classList.add('hidden'); box.innerHTML=''; return; }
+  const sexo = (pac.sexo||'').toUpperCase().startsWith('M') ? 'Masculino' : ((pac.sexo||'').toUpperCase().startsWith('F') ? 'Feminino' : '');
+  const partes = [pac.nasc ? 'Nascimento: '+pac.nasc : '', sexo].filter(Boolean).join(' · ');
+  box.innerHTML = '<strong style="font-size:18px">' + pac.nome.replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</strong>' +
+    (partes ? '<br><span style="color:var(--muted)">' + partes + '</span>' : '');
+  box.classList.remove('hidden');
+}
+
 function mostrarNota(){
   const idx = +$('registro').value || 0;
   let nota = '';
