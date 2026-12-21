@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.7</title>
+<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.8</title>
 <style>
   :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#0b6e99;--warn:#8a5a00;--warnbg:#fff4d6}
   *{box-sizing:border-box}
@@ -45,17 +45,18 @@
 </head>
 <body>
 <header>
-  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.7</small></h1>
-  <p>Abre o arquivo <strong>somente no seu computador</strong> — nada é enviado para a internet. Lê o <code>.FWC</code> no formato real conferido contra o <code>.WXML</code> do mesmo exame (12 derivações em sequência, 2.200 amostras por derivação a 300 Hz, por registro) e converte para <code>.WXML</code> no mesmo padrão do WinCardio, com metadados e amostras interpoladas para 4.400 a 600 Hz.</p>
+  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.8</small></h1>
+  <p id="status">Nenhum arquivo aberto ainda. Arraste um exame .FWC ou .WXML para a área abaixo, ou clique nela para selecionar.</p>
 </header>
 <main>
+  <div id="grid"></div>
+
   <div class="card">
     <div id="drop" tabindex="0">
       <strong>Arraste o arquivo .WXML (ou .FWC) aqui</strong><br>
       <span style="color:var(--muted)">ou clique para selecionar</span>
       <input id="file" type="file" accept=".wxml,.xml,.fwc,.txt,.zip" class="hidden">
     </div>
-    <p id="status">Nenhum arquivo aberto ainda. Se quiser, primeiro clique em “Testar desenho” para confirmar que o navegador desenha.</p>
     <div class="row">
       <button class="secondary" id="demoBtn" type="button">Testar desenho (ECG sintético)</button>
       <button class="secondary" id="diagBtn" type="button">Baixar diagnóstico seguro</button>
@@ -87,10 +88,9 @@
     </div>
   </div>
 
-  <div class="warn"><strong>Atenção:</strong> visualização para conferência técnica. A escala de amplitude é automática porque a unidade gravada no arquivo pode variar; não substitui o WinCardio nem serve, sozinha, para laudo. O diagnóstico seguro <strong>não</strong> contém nome, valores do traçado nem textos do exame — só estrutura (tags, tamanhos e contagens).</div>
+  <div class="warn"><strong>Atenção:</strong> visualização para conferência técnica. A escala de amplitude é calibrada em 10 mm/mV (sensibilidade de 5 µV do arquivo); não substitui o WinCardio nem serve, sozinha, para laudo. O diagnóstico seguro <strong>não</strong> contém nome, valores do traçado nem textos do exame — só estrutura (tags, tamanhos e contagens).</div>
 
   <div class="card"><h2 style="font-size:16px;margin-top:0">Informações do arquivo</h2><div id="meta"></div></div>
-  <div id="grid"></div>
 
   <div class="card">
     <h2 style="font-size:16px;margin-top:0">Se não desenhar</h2>
