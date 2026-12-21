@@ -1,0 +1,29 @@
+Visualizador WinCardio .FWC / .WXML (v4) — para conferência técnica
+
+COMO USAR
+1. Abra o arquivo visualizador-wincardio-wxml-fwc.html no Chrome ou Edge do computador (clique duplo).
+2. Arraste o exame .FWC (ou o .WXML exportado) para dentro da página, ou clique na área e selecione o arquivo.
+3. As 12 derivações aparecem desenhadas. Se o exame tiver mais de um registro, troque no seletor "Registro".
+4. Velocidade 25/50 mm/s, ganho e grade ficam nos controles acima do traçado. "Imprimir / PDF" gera a folha.
+
+FORMATO LIDO
+- .FWC: 12 derivações em sequência, 2.200 amostras por derivação a 300 Hz, por registro.
+- .WXML exportado pelo WinCardio: mesmos valores interpolados para 4.400 amostras a 600 Hz.
+- Conferido amostra a amostra contra o WXML de dois exames: igualdade total.
+
+PRIVACIDADE
+- O exame é aberto só no computador de quem usa: nada é enviado para a internet.
+- Mesmo assim, trate o arquivo do exame como dado de paciente: não repasse por canais pessoais sem necessidade, e prefira arquivos sem identificação para testes.
+
+LIMITES
+- Conferência técnica do traçado; a escala de amplitude é automática.
+- Não substitui o WinCardio nem serve, sozinho, para laudo.
+
+CONVERTER FWC PARA WXML (v5)
+1. Abra o .FWC no visualizador.
+2. Clique em "Converter FWC -> WXML".
+3. O arquivo .WXML é baixado no padrão WinCardio 1.2: metadados lidos do FWC
+   (nome, sexo, número/data/hora do exame, data/hora, velocidade, frequência
+   cardíaca e nota de cada registro) e amostras interpoladas para 4.400 a 600 Hz.
+   Campos que não estão no FWC (clínica, nascimento, médicos etc.) vão vazios,
+   e o atributo Security do original não é gerado.
