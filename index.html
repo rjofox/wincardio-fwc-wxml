@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.2</title>
+<title>Visualizador e conversor WinCardio .FWC / .WXML (local) v5.3</title>
 <style>
   :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#0b6e99;--warn:#8a5a00;--warnbg:#fff4d6}
   *{box-sizing:border-box}
@@ -35,7 +35,7 @@
 </head>
 <body>
 <header>
-  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.2</small></h1>
+  <h1>Visualizador e conversor WinCardio .FWC / .WXML <small style="color:var(--muted)">v5.3</small></h1>
   <p>Abre o arquivo <strong>somente no seu computador</strong> — nada é enviado para a internet. Lê o <code>.FWC</code> no formato real conferido contra o <code>.WXML</code> do mesmo exame (12 derivações em sequência, 2.200 amostras por derivação a 300 Hz, por registro) e converte para <code>.WXML</code> no mesmo padrão do WinCardio, com metadados e amostras interpoladas para 4.400 a 600 Hz.</p>
 </header>
 <main>
@@ -545,7 +545,22 @@ function parseFWC(bytes){
       nota = new TextDecoder('iso-8859-1').decode(bytes.slice(notaEnd+4, notaEnd+4+nn-1)).replace(/\r/g,'');
       notaEnd = notaEnd+4+nn;
     }
-    blocks.push({countPos:pos, end:start+count*2, notaEnd, reg, fc, velocidade, nota, data:'', hora:''});
+    // exame sem registro: o bloco existe, mas o conteúdo não é traçado de ECG
+    // (picos aleatórios). ECG real a 300 Hz quase nunca salta >200 entre
+    // amostras vizinhas; se saltar muito, trata como sem traçado (linha reta)
+    let saltos = 0, totalSaltos = 0;
+    for(const lead of reg){
+      for(let i=1;i<lead.values.length;i++){
+        totalSaltos++;
+        if(Math.abs(lead.values[i]-lead.values[i-1]) > 200) saltos++;
+      }
+    }
+    const semTracado = totalSaltos > 0 && saltos/totalSaltos > 0.01;
+    if(semTracado){
+      for(const lead of reg) lead.values = lead.values.map(()=>0);
+      diagLines.push('FWC: registro '+(blocks.length+1)+' sem traçado válido ('+saltos+' saltos absurdos) — exibido como linha reta');
+    }
+    blocks.push({countPos:pos, end:start+count*2, notaEnd, reg, fc, velocidade, nota, data:'', hora:'', semTracado});
     diagLines.push('FWC: registro '+(blocks.length)+' no byte '+start+', 12 derivações x '+per+' amostras int16 LE');
     pos = start + count*2 - 1;
   }
@@ -571,7 +586,7 @@ function parseFWC(bytes){
     horaExame: (head[3] && /^\d{2}:\d{2}$/.test(head[3].text)) ? head[3].text : '',
     nroExame: nomeStr.pos>=4 ? String(dv.getInt32(nomeStr.pos-4, true)) : '',
     dataExame: '',
-    registros: blocks.map(b=>({fc:b.fc, velocidade:b.velocidade, nota:b.nota, data:'', hora:''}))
+    registros: blocks.map(b=>({fc:b.fc, velocidade:b.velocidade, nota:b.nota, data:'', hora:'', semTracado:!!b.semTracado}))
   };
   // rodapé: por registro, TDateTime (data) + string HH:MM:SS (hora)
   let p = blocks[blocks.length-1].notaEnd, ri = 0;
@@ -677,8 +692,10 @@ async function openFile(file){
       setRegistros(regs);
       $('convertBtn').classList.remove('hidden');
       $('fs').value = '300';
+      const semTracado = fwcMeta ? fwcMeta.registros.filter(r=>r.semTracado).length : 0;
       $('status').textContent = fileInfo + ' — FWC lido: ' + regs.length + ' registro(s), 12 derivações, ' +
-        leads[0].values.length + ' amostras cada a 300 Hz.';
+        leads[0].values.length + ' amostras cada a 300 Hz.' +
+        (semTracado ? ' Atenção: ' + semTracado + ' registro(s) sem traçado válido (exame sem registro) — exibido como linha reta, igual ao WinCardio.' : '');
       render('');
       return;
     }
